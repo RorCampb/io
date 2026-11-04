@@ -3,7 +3,12 @@
 pub use io_locomotion::athletics;
 mod barrier;
 mod battle;
-pub use battle::{BattleDefinition, BattleDiagnostic, BattleMember, BattlePhase, BattleRole};
+pub mod combat;
+pub mod combat_camera;
+pub use battle::{
+    BattleDefinition, BattleDiagnostic, BattleMember, BattlePhase, BattleRole, BattleThreat,
+    DodgeDiagnostic, DodgeDrill, DodgeOutcome, DodgeReaction, DodgeSettings, DodgeStats,
+};
 pub use io_perception::intake::ObservationSource;
 mod config;
 mod discovery;
@@ -51,8 +56,10 @@ pub struct NpcDiagnostic {
 /// Playground controls, not movement-engine commands. Settings are runtime-only.
 #[derive(Clone, Copy, Debug)]
 pub enum Input {
+    Combat(combat::CombatInput),
     Motor(Command),
     TuneAttention(AttentionSettings),
+    BattleThreat(BattleThreat),
 }
 impl From<Command> for Input {
     fn from(command: Command) -> Self {
@@ -103,6 +110,7 @@ struct Behavior {
 
 #[derive(Clone, Debug)]
 pub struct Traversal {
+    combat: Option<combat::Combat>,
     player: Motor,
     movement: Option<TraversalService>,
     behaviors: Vec<Behavior>,
@@ -129,6 +137,15 @@ fn submit(
         .map_err(|_| Error::InvalidInput)
 }
 impl Traversal {
+    pub fn with_combat(mut self, settings: combat::CombatSettings, models: Vec<(u64, std::sync::Arc<io_assets::Model>)>, world: &dyn WorldView) -> Result<Self, String> {
+        self.combat = Some(combat::Combat::new(settings, self.player(), models, world)?);
+        Ok(self)
+    }
+    pub fn combat(&self) -> Option<&combat::Combat> { self.combat.as_ref() }
+    pub fn with_weapon(mut self, item: u64, world: &dyn WorldView) -> Result<Self, String> {
+        self.combat.as_mut().ok_or("weapon requires combat")?.bind_weapon(item, world)?;
+        Ok(self)
+    }
     pub fn new(
         definition: Definition,
         player: u64,
@@ -277,6 +294,7 @@ impl Traversal {
             barriers: vec![],
             expected_barriers,
             battle,
+            combat: None,
         })
     }
     pub fn with_observations(
@@ -325,6 +343,14 @@ impl Traversal {
     }
     pub fn battle_reports(&self) -> u64 {
         self.battle.as_ref().map_or(0, |b| b.reports())
+    }
+    pub fn dodge_diagnostics(&self) -> Vec<DodgeDiagnostic> {
+        self.battle
+            .as_ref()
+            .map_or_else(Vec::new, |b| b.dodge_diagnostics())
+    }
+    pub fn dodge_stats(&self) -> Option<DodgeStats> {
+        self.battle.as_ref().and_then(|b| b.dodge_stats())
     }
     pub fn battle_log(&self) -> Vec<String> {
         self.battle
@@ -500,13 +526,32 @@ impl GamePlugin for Traversal {
             )
             .collect()
     }
-    fn command(&mut self, _: &mut PluginWorld<Event>, command: Input) -> Result<(), Error> {
+    fn command(&mut self, world: &mut PluginWorld<Event>, command: Input) -> Result<(), Error> {
         match command {
+            Input::Combat(command) => {
+                self.combat.as_mut().ok_or(Error::InvalidInput)?.input(command, world)?;
+                if let combat::CombatInput::Aim(aim) = command { self.player.face(aim.map(|a| a.direction()))?; }
+                Ok(())
+            },
             Input::Motor(command) => self.player.command(command),
             Input::TuneAttention(settings) => self.tune_attention(settings),
+            Input::BattleThreat(threat) => {
+                if !self
+                    .observations
+                    .iter()
+                    .any(|t| t.observer() == threat.target && t.target() == threat.attacker)
+                {
+                    return Err(Error::InvalidInput);
+                }
+                self.battle
+                    .as_mut()
+                    .ok_or(Error::InvalidInput)?
+                    .announce_threat(threat, world)
+            }
         }
     }
     fn before_step(&mut self, world: &mut PluginWorld<Event>, tick: Tick) -> Result<(), Error> {
+        if let Some(combat) = &mut self.combat { combat.install(world)?; }
         for barrier in &mut self.barriers {
             let safe = self
                 .movement
@@ -521,6 +566,9 @@ impl GamePlugin for Traversal {
     }
     fn update(&mut self, world: &mut PluginWorld<Event>, tick: Tick) -> Result<(), Error> {
         let dt = tick.seconds();
+        if self.combat.as_ref().is_some_and(|c| c.incapacitated(self.player(), world)) {
+            self.player.command(Command::Move { x: 0., y: 0. })?;
+        }
         for event in self.player.update(world, dt)? {
             world.emit(Event::Motion {
                 actor: self.player(),
@@ -543,7 +591,7 @@ impl GamePlugin for Traversal {
             world.emit(Event::Observation(notice));
         }
         if let (Some(movement), Some(domain)) = (&mut self.movement, self.domain) {
-            let battle_decisions = match &mut self.battle {
+            let mut battle_decisions = match &mut self.battle {
                 Some(b) => b.update(world, &self.observations, movement, dt)?,
                 None => BTreeMap::new(),
             };
@@ -617,6 +665,9 @@ impl GamePlugin for Traversal {
                 }
             }
             for b in &mut self.behaviors {
+                if movement.local_action_active(b.actor) {
+                    continue;
+                }
                 b.request_age += dt;
                 let feedback = movement.actor(b.actor).ok_or(Error::InvalidWorld)?;
                 let (intent, changed, interval) = match &mut b.pursuit {
@@ -683,6 +734,10 @@ impl GamePlugin for Traversal {
                         Some(Some(NavigationGoal::Position(p)))
                     }
                 };
+                if self.combat.as_ref().is_some_and(|c| c.incapacitated(b.actor, world)) {
+                    battle_decisions.insert(b.actor, None);
+                    if let Some(battle) = &mut self.battle { battle.suspend_goal(b.actor); }
+                }
                 if self.battle.as_ref().is_some_and(|s| s.controls(b.actor)) {
                     desired = battle_decisions.get(&b.actor).copied();
                 }
@@ -710,11 +765,16 @@ impl GamePlugin for Traversal {
                 }
             }
             let frame = movement.update(world, dt)?;
+            if let Some(battle) = &mut self.battle {
+                battle.resolve_attacks(world)?;
+            }
             // Optional presentation copies. Rules use the authoritative feedback above, never history.
             for event in frame.events {
                 world.emit(Event::Movement(event));
             }
         }
+        let diagnostics = self.battle_diagnostics();
+        if let (Some(combat), Some(battle)) = (&mut self.combat, &mut self.battle) { combat.update(world, &diagnostics, battle)?; }
         Ok(())
     }
 }

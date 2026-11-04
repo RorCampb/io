@@ -1,6 +1,8 @@
 use glam::{Mat4, Quat, Vec3};
 use io_types::{Bounds, Vec3 as Position};
 use std::path::Path;
+mod pose;
+pub use pose::PoseWorkspace;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -58,6 +60,9 @@ struct Joint {
     inverse_bind: Mat4,
 }
 pub struct Model {
+    skeleton: std::sync::OnceLock<
+        Result<std::sync::Arc<io_types::pose::Skeleton>, io_types::pose::PoseError>,
+    >,
     pub(crate) vertices: Vec<Vertex>,
     pub(crate) indices: Vec<u32>,
     pub(crate) bounds: Bounds,
@@ -249,6 +254,15 @@ impl Model {
     }
     fn locals_sample(&self, clip: Option<usize>, time: f32, looping: bool) -> Vec<Node> {
         let mut nodes = self.nodes.clone();
+        self.sample_locals(&mut nodes, clip, time, looping);
+        nodes
+    }
+    fn sample_locals(&self, nodes: &mut [Node], clip: Option<usize>, time: f32, looping: bool) {
+        for (node, rest) in nodes.iter_mut().zip(&self.nodes) {
+            node.translation = rest.translation;
+            node.rotation = rest.rotation;
+            node.scale = rest.scale;
+        }
         if let Some(clip) = clip.and_then(|id| self.clips.get(id)) {
             let t = clip.start
                 + if time.is_finite() && clip.duration > 0. {
@@ -280,17 +294,20 @@ impl Model {
                 }
             }
         }
-        nodes
     }
     fn node_globals(&self, nodes: &[Node]) -> Vec<Mat4> {
         let mut globals = vec![Mat4::IDENTITY; nodes.len()];
+        self.write_globals(nodes, &mut globals);
+        globals
+    }
+    fn write_globals(&self, nodes: &[Node], globals: &mut [Mat4]) {
         for &i in &self.order {
             let n = &nodes[i];
             let local = Mat4::from_scale_rotation_translation(n.scale, n.rotation, n.translation);
             globals[i] = n.parent.map_or(local, |parent| globals[parent] * local);
         }
-        globals
     }
+    #[cfg(test)]
     fn controlled_locals(&self, sample: PoseSample) -> Vec<Node> {
         let mut nodes = self.locals_sample(Some(sample.clip), sample.time, sample.looping);
         if sample.root_motion == io_types::RootMotion::Authored {
@@ -331,20 +348,11 @@ impl Model {
         current: PoseSample,
         from: Option<(PoseSample, f32)>,
     ) -> Vec<[f32; 16]> {
-        let mut nodes = self.controlled_locals(current);
-        if let Some((source, weight)) = from {
-            let old = self.controlled_locals(source);
-            let weight = weight.clamp(0., 1.);
-            for (n, o) in nodes.iter_mut().zip(old) {
-                n.translation = o.translation.lerp(n.translation, weight);
-                n.scale = o.scale.lerp(n.scale, weight);
-                n.rotation = o.rotation.slerp(n.rotation, weight).normalize();
-            }
-        }
-        let globals = self.node_globals(&nodes);
+        let mut workspace = self.pose_workspace();
+        self.sample_pose(Some(current), from, &mut workspace);
         self.joints
             .iter()
-            .map(|j| (conversion() * globals[j.node] * j.inverse_bind).to_cols_array())
+            .map(|j| (conversion() * workspace.globals[j.node] * j.inverse_bind).to_cols_array())
             .collect()
     }
 
@@ -369,6 +377,7 @@ impl Model {
 
     pub fn unit_box() -> Self {
         Self {
+            skeleton: std::sync::OnceLock::new(),
             vertices: super::BOX_VERTICES
                 .iter()
                 .map(|&p| Vertex {
@@ -400,6 +409,7 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
         gltf::import(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let fail = |message: &str| format!("{}: {message}", path.display());
     let mut model = Model {
+        skeleton: std::sync::OnceLock::new(),
         vertices: Vec::new(),
         indices: Vec::new(),
         clips: Vec::new(),
@@ -694,6 +704,63 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn joint_frames_are_not_skinning_matrices_and_sampling_reuses_storage() {
+        let mut model = Model::unit_box();
+        model.nodes = vec![Node {
+            name: Some("root".into()),
+            parent: None,
+            translation: Vec3::new(2., 3., 4.),
+            rotation: Quat::IDENTITY,
+            scale: Vec3::ONE,
+        }];
+        model.order = vec![0];
+        model.joints = vec![Joint {
+            node: 0,
+            inverse_bind: Mat4::from_translation(Vec3::new(-2., -3., -4.)),
+        }];
+        let mut scratch = model.pose_workspace();
+        let locals = scratch.locals.as_ptr();
+        let globals = scratch.globals.as_ptr();
+        let matrices = model
+            .sample_joint_transforms(None, None, &mut scratch)
+            .unwrap();
+        let storage = matrices.as_ptr();
+        assert!(Mat4::from_cols_array(&matrices[0])
+            .w_axis
+            .truncate()
+            .abs_diff_eq(Vec3::new(2., -4., 3.), 1e-5));
+        assert!(
+            Mat4::from_cols_array(&model.palette(None, 0.)[0])
+                .w_axis
+                .truncate()
+                .length()
+                < 1e-5
+        );
+        for _ in 0..100 {
+            assert_eq!(
+                model
+                    .sample_joint_transforms(None, None, &mut scratch)
+                    .unwrap()
+                    .as_ptr(),
+                storage
+            );
+            assert_eq!(scratch.locals.as_ptr(), locals);
+            assert_eq!(scratch.globals.as_ptr(), globals);
+        }
+        let invalid = PoseSample {
+            clip: 99,
+            time: 0.,
+            looping: true,
+            root_motion: io_types::RootMotion::Authored,
+        };
+        assert!(model
+            .sample_joint_transforms(Some(invalid), None, &mut scratch)
+            .is_err());
+        assert!(model
+            .sample_joint_transforms(None, None, &mut Model::unit_box().pose_workspace())
+            .is_err());
+    }
     #[test]
     fn controlled_root_motion_and_local_rotation_blending() {
         let mut model = Model::unit_box();

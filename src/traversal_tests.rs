@@ -6,6 +6,166 @@ use crate::{
 };
 use io_types::Vec3;
 
+fn dodge_library(chance: f32, reaction: f32) -> ModelLibrary {
+    let mut library = ModelLibrary::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/dodge.json"),
+    )
+    .unwrap();
+    let definition = library.config.traversal.as_mut().unwrap();
+    definition.navigation.as_mut().unwrap().planning = io_traversal::PlanningMode::Inline;
+    let settings = definition.battle.as_mut().unwrap().dodge.as_mut().unwrap();
+    settings.chance = chance;
+    settings.reaction_seconds = reaction;
+    library
+}
+
+#[test]
+fn dodge_drill_attempts_are_not_guaranteed_hits_or_guaranteed_escapes() {
+    use io_playground::{DodgeOutcome as Outcome, DodgeReaction as Reaction};
+    for (chance, reaction, expected_reaction, expected_outcome) in [
+        (0., 0.22, Reaction::Hesitated, Outcome::Hit),
+        (1., 0.22, Reaction::Dodging, Outcome::Escaped),
+        (1., 0.95, Reaction::Dodging, Outcome::Hit),
+        (1., 1.5, Reaction::TooLate, Outcome::Hit),
+    ] {
+        let library = dodge_library(chance, reaction);
+        let mut world = demo::world(&library).unwrap();
+        let mut game = demo::game(&library, &world).unwrap();
+        for _ in 0..186 {
+            game.step(&mut world, &[], 1. / 60.).unwrap();
+        }
+        let t = game.traversal().unwrap();
+        let d = t.dodge_diagnostics()[0];
+        assert_eq!(d.stats.attacks, 1);
+        assert_eq!(d.stats.noticed, 1);
+        assert_eq!(d.reaction, expected_reaction, "{d:?}");
+        assert_eq!(d.outcome, expected_outcome, "{d:?}");
+        assert!(t
+            .battle_diagnostics()
+            .iter()
+            .all(|d| d.phase == io_playground::BattlePhase::Idle));
+        for _ in 0..150 {
+            game.step(&mut world, &[], 1. / 60.).unwrap();
+        }
+        let position = world.item(d.threat.target).unwrap().transform.anchor;
+        assert!(
+            (position - Vec3::new(50., 50., 0.)).dot(position - Vec3::new(50., 50., 0.)) < 0.02,
+            "did not resume home objective: {position:?}"
+        );
+    }
+}
+
+#[test]
+fn dodge_drill_respects_blocked_escape_directions() {
+    let mut library = dodge_library(1., 0.22);
+    for (name, x) in [("left", 48.8), ("right", 50.8)] {
+        library.config.items.push(serde_json::from_value(serde_json::json!({
+            "name": name, "asset": "stone", "position": [x, 48., 0.], "scale": [0.4, 4., 3.],
+            "physics_body": {"type":"static"},
+            "collider": {"shape":{"type":"box","half_extents":[0.2,2.,1.5]},"offset":[0.2,2.,1.5]}
+        })).unwrap());
+    }
+    let mut world = demo::world(&library).unwrap();
+    let mut game = demo::game(&library, &world).unwrap();
+    for _ in 0..186 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    let d = game.traversal().unwrap().dodge_diagnostics()[0];
+    assert_eq!(d.reaction, io_playground::DodgeReaction::NoSpace);
+    assert_eq!(d.outcome, io_playground::DodgeOutcome::Hit);
+    let delta = world.item(d.threat.target).unwrap().transform.anchor - Vec3::new(50., 50., 0.);
+    assert!(delta.dot(delta) < 1e-8);
+}
+
+#[test]
+fn dodge_drill_deduplicates_attack_ids_and_enforces_cooldown() {
+    let mut library = dodge_library(1., 0.);
+    let battle = library
+        .config
+        .traversal
+        .as_mut()
+        .unwrap()
+        .battle
+        .as_mut()
+        .unwrap();
+    battle.dodge.as_mut().unwrap().cooldown_seconds = 20.;
+    let mut world = demo::world(&library).unwrap();
+    let mut game = demo::game(&library, &world).unwrap();
+    for _ in 0..186 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    let first = game.traversal().unwrap().dodge_diagnostics()[0];
+    for _ in 0..50 {
+        game.playground_command(&mut world, io_playground::Input::BattleThreat(first.threat))
+            .unwrap();
+    }
+    assert_eq!(game.traversal().unwrap().dodge_stats().unwrap().attacks, 1);
+    for _ in 0..240 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    let second = game.traversal().unwrap().dodge_diagnostics()[0];
+    assert_eq!(second.threat.id, 2);
+    assert_eq!(
+        second.reaction,
+        io_playground::DodgeReaction::Cooldown,
+        "{second:?}"
+    );
+    assert_eq!(second.outcome, io_playground::DodgeOutcome::Hit);
+    assert_eq!(second.stats.attempts, 1);
+}
+
+#[test]
+fn dodge_drill_cannot_react_to_an_unseen_attacker() {
+    let mut library = dodge_library(1., 0.);
+    library.config.items.push(
+        serde_json::from_value(serde_json::json!({
+            "name":"sight-blocker", "asset":"stone", "position":[48.,52.,0.], "scale":[4.,1.,4.],
+            "physics_body":{"type":"static"},
+            "collider":{"shape":{"type":"box","half_extents":[2.,0.5,2.]},"offset":[2.,0.5,2.]}
+        }))
+        .unwrap(),
+    );
+    let mut world = demo::world(&library).unwrap();
+    let mut game = demo::game(&library, &world).unwrap();
+    for _ in 0..186 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    let d = game.traversal().unwrap().dodge_diagnostics()[0];
+    assert_eq!(d.reaction, io_playground::DodgeReaction::Unnoticed);
+    assert_eq!(d.stats.noticed, 0);
+    assert_eq!(d.stats.attempts, 0);
+    assert_eq!(d.outcome, io_playground::DodgeOutcome::Hit);
+}
+
+#[test]
+fn dodge_drill_seeded_decisions_do_not_depend_on_tick_rate() {
+    let mut outcomes = Vec::new();
+    for hz in [30, 60, 144] {
+        let library = dodge_library(0.7, 0.22);
+        let mut world = demo::world(&library).unwrap();
+        let mut game = demo::game(&library, &world).unwrap();
+        let mut results = std::collections::BTreeMap::new();
+        for _ in 0..hz * 20 {
+            game.step(&mut world, &[], 1. / hz as f32).unwrap();
+            for d in game.traversal().unwrap().dodge_diagnostics() {
+                if d.outcome != io_playground::DodgeOutcome::Pending {
+                    results.insert(d.threat.id, (d.reaction, d.outcome));
+                }
+            }
+        }
+        assert_eq!(results.len(), 5);
+        assert!(results
+            .values()
+            .any(|(_, result)| *result == io_playground::DodgeOutcome::Hit));
+        assert!(results
+            .values()
+            .any(|(_, result)| *result == io_playground::DodgeOutcome::Escaped));
+        outcomes.push(results);
+    }
+    assert_eq!(outcomes[0], outcomes[1]);
+    assert_eq!(outcomes[1], outcomes[2]);
+}
+
 fn battle_definition() -> io_playground::Definition {
     let scene: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(
@@ -90,6 +250,77 @@ fn stress_384_default_locomotion_is_one_shared_allocation() {
 }
 
 #[test]
+fn battle_slopes_match_render_geometry_and_support_uphill_and_downhill_movement() {
+    let library = ModelLibrary::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/battle.json"),
+    )
+    .unwrap();
+    let world = demo::world(&library).unwrap();
+    let terrain = world.terrain().unwrap();
+    let origin = library.config.terrain.as_ref().unwrap().origin;
+    let model = &library.models[library.names["battle-terrain"] as usize - 1];
+    for vertex in model.vertices() {
+        let p = vertex.position;
+        let height = terrain
+            .height(p.x + origin[0], p.y + origin[1])
+            .unwrap_or_else(|| panic!("terrain vertex out of bounds: {p:?}, origin {origin:?}"));
+        assert!(
+            (height - p.z).abs() < 0.0001,
+            "visual/physical terrain mismatch"
+        );
+    }
+    for actor in world.items().iter().filter(|i| i.character_body.is_some()) {
+        let shape = actor.character_body.unwrap();
+        assert!(io_world::character_fits(
+            &world,
+            actor.id,
+            actor.transform.anchor,
+            shape
+        ));
+        assert!(
+            io_world::character_support(
+                &world,
+                Some(actor.id),
+                actor.transform.anchor,
+                shape,
+                io_world::SupportProbe::CONTACT,
+            )
+            .unwrap()
+            .is_some(),
+            "unsupported spawn {}",
+            actor.id
+        );
+        for height in [shape.height, 1.15] {
+            let shape = io_world::CharacterBody { height, ..shape };
+            let mut position = Vec3::new(55., 56., 0.);
+            for dy in [0.1, -0.1] {
+                for _ in 0..240 {
+                    let walk = io_world::walk_character(
+                        &world,
+                        Some(actor.id),
+                        position,
+                        Vec3::new(0., dy, 0.),
+                        shape,
+                    )
+                    .unwrap();
+                    assert!(
+                        walk.reached && walk.support.is_some(),
+                        "slope blocks {} at {position:?}",
+                        actor.id
+                    );
+                    position = walk.position;
+                }
+                if dy > 0. {
+                    assert!(position.z > 3.9, "did not climb the slope");
+                } else {
+                    assert!(position.z.abs() < 0.005, "did not return to level ground");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn battle_doorways_allow_uninterrupted_grounded_walks_in_both_directions() {
     let library = ModelLibrary::load(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/battle.json"),
@@ -99,13 +330,29 @@ fn battle_doorways_allow_uninterrupted_grounded_walks_in_both_directions() {
     let game = demo::game(&library, &world).unwrap();
     let hero = game.traversal().unwrap().player();
     let guard = game.traversal().unwrap().battle_diagnostics()[0].actor;
+    let doorway = |name: &str| {
+        let p = library
+            .config
+            .portals
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap()
+            .center;
+        Vec3::new(p[0], p[1], 0.)
+    };
     for actor in [hero, guard] {
         for height in [1.9, 1.15] {
             let mut shape = world.item(actor).unwrap().character_body.unwrap();
             shape.height = height;
             for (outside, inside) in [
-                (Vec3::new(50., 55.5, 0.), Vec3::new(50., 46., 0.)),
-                (Vec3::new(66.5, 35., 0.), Vec3::new(62., 35., 0.)),
+                (
+                    doorway("Outer Gate") + Vec3::new(0., 1.5, 0.),
+                    doorway("Hall Gate") - Vec3::new(0., 2., 0.),
+                ),
+                (
+                    doorway("Side Door") + Vec3::new(2.5, 0., 0.),
+                    doorway("Side Door") - Vec3::new(2., 0., 0.),
+                ),
             ] {
                 for (start, end) in [(outside, inside), (inside, outside)] {
                     let delta = end - start;
@@ -161,7 +408,9 @@ fn battle_radio_uses_reported_observations_without_granting_sight_and_forgets_hi
         .iter()
         .all(|d| d.phase == io_playground::BattlePhase::Idle));
     let player = game.traversal().unwrap().player();
-    assert!(world.set_pose_3d(player, Vec3::new(46., 46., 0.), Default::default()));
+    let guard = game.traversal().unwrap().battle_diagnostics()[0].actor;
+    let reveal = world.item(guard).unwrap().transform.anchor + Vec3::new(0., 2., 0.);
+    assert!(world.set_pose_3d(player, reveal, Default::default()));
     let mut reported_without_sight = false;
     for _ in 0..180 {
         game.step(&mut world, &[], 1. / 60.).unwrap();
@@ -181,7 +430,36 @@ fn battle_radio_uses_reported_observations_without_granting_sight_and_forgets_hi
         "radio should alert a guard without injecting visual awareness"
     );
     assert!(game.traversal().unwrap().battle_reports() > 0);
-    assert!(world.set_pose_3d(player, Vec3::new(29., 72., 0.), Default::default()));
+    let domain = library
+        .config
+        .traversal
+        .as_ref()
+        .unwrap()
+        .navigation
+        .as_ref()
+        .unwrap()
+        .domain;
+    let mut hiding_place = Vec3::new(
+        domain.origin[0] + 3.,
+        domain.origin[1] + domain.size[1] - 4.,
+        0.,
+    );
+    hiding_place.z = world
+        .terrain()
+        .unwrap()
+        .height(hiding_place.x, hiding_place.y)
+        .unwrap();
+    hiding_place = io_world::character_support(
+        &world,
+        Some(player),
+        hiding_place,
+        world.item(player).unwrap().character_body.unwrap(),
+        io_world::SupportProbe::new(0.5, 0.5).unwrap(),
+    )
+    .unwrap()
+    .unwrap()
+    .anchor;
+    assert!(world.set_pose_3d(player, hiding_place, Default::default()));
     for _ in 0..900 {
         game.step(&mut world, &[], 1. / 60.).unwrap();
     }

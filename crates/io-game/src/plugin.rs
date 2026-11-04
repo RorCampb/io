@@ -48,6 +48,62 @@ pub struct PluginEvent<E> {
 }
 
 impl<E> PluginWorld<'_, E> {
+    pub fn unbind_joint_attachment(&mut self, child: u64) -> bool {
+        self.world.unbind_joint_attachment(child)
+    }
+    pub fn bind_joint_attachment(&mut self, child: u64, binding: io_world::JointAttachment) -> Result<(), io_types::pose::PoseError> {
+        self.world.bind_joint_attachment(child, binding)
+    }
+    pub fn animation_time(&self) -> f64 {
+        self.world.animation_time()
+    }
+    pub fn register_pose_writer(
+        &mut self,
+        skeleton: std::sync::Arc<io_types::pose::Skeleton>,
+    ) -> Result<io_world::AnimatorHandle, io_types::pose::PoseError> {
+        self.world.register_pose_writer(skeleton)
+    }
+    pub fn register_animator<S>(
+        &mut self,
+        skeleton: std::sync::Arc<io_types::pose::Skeleton>,
+        stage: S,
+    ) -> Result<io_world::AnimatorHandle, io_types::pose::PoseError>
+    where
+        S: for<'w, 'b> io_types::stage::Stage<
+                io_world::AnimationInput<'w, 'b>,
+                Output = io_types::pose::PoseFrame<'b>,
+                Error = io_types::pose::PoseError,
+            > + Send
+            + 'static,
+    {
+        self.world.register_animator(skeleton, stage)
+    }
+    pub fn bind_animator(
+        &mut self,
+        source: io_world::AnimatorHandle,
+        item: u64,
+    ) -> Result<io_world::AnimationBinding, io_types::pose::PoseError> {
+        self.world.bind_animator(source, item)
+    }
+    pub fn unbind_animator(
+        &mut self,
+        binding: io_world::AnimationBinding,
+    ) -> Result<(), io_types::pose::PoseError> {
+        self.world.unbind_animator(binding)
+    }
+    pub fn unregister_animator(
+        &mut self,
+        source: io_world::AnimatorHandle,
+    ) -> Result<(), io_types::pose::PoseError> {
+        self.world.unregister_animator(source)
+    }
+    pub fn publish_pose(
+        &mut self,
+        binding: io_world::AnimationBinding,
+        frame: io_types::pose::PoseFrame<'_>,
+    ) -> Result<(), io_types::pose::PoseError> {
+        self.world.publish_pose(binding, frame)
+    }
     /// Immutable owned publication for deferred work. No solver or mutation access.
     pub fn snapshot(&self) -> io_world::WorldSnapshot {
         self.world.snapshot()
@@ -60,6 +116,9 @@ impl<E> PluginWorld<'_, E> {
     }
     pub fn apply(&mut self, command: WorldCommand) -> CommandOutcome {
         self.world.apply_command(command)
+    }
+    pub fn restore_durability(&mut self, target: u64, amount: u32) -> bool {
+        self.world.restore_durability(target, amount)
     }
     /// Caller-resolved movement. Updates membership from the accepted segment;
     /// collision checks remain the caller's responsibility.
@@ -109,6 +168,12 @@ impl<E> PluginWorld<'_, E> {
 }
 
 impl<E> WorldView for PluginWorld<'_, E> {
+    fn pose(&self, item: u64) -> Option<&io_world::PosePublication> {
+        self.world.pose(item)
+    }
+    fn animation_error(&self) -> Option<&(u64, io_types::pose::PoseError)> {
+        self.world.animation_error()
+    }
     fn changes(&self) -> Option<&io_world::ChangeLog> {
         Some(self.world.changes())
     }
@@ -285,15 +350,18 @@ impl<P: GamePlugin> Session<P> {
             },
             Tick { seconds: dt },
         )?;
-        world.simulate(&selected, dt);
-        self.plugin.update(
-            &mut PluginWorld {
-                world,
-                events: &mut self.events,
-                sequence: &mut self.sequence,
-                dropped: &mut self.dropped,
-            },
-            Tick { seconds: dt },
-        )
+        let mut result = Ok(());
+        world.simulate_with(&selected, dt, |world| {
+            result = self.plugin.update(
+                &mut PluginWorld {
+                    world,
+                    events: &mut self.events,
+                    sequence: &mut self.sequence,
+                    dropped: &mut self.dropped,
+                },
+                Tick { seconds: dt },
+            );
+        });
+        result
     }
 }

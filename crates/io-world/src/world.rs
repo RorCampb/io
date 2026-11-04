@@ -4,6 +4,11 @@ use io_types::{Rotation, Vec3, VisualStateId};
 use std::collections::HashMap;
 
 pub struct World {
+    pub(crate) poses: HashMap<u64, crate::PosePublication>,
+    pub(crate) pose_recycle: HashMap<u64, Vec<std::sync::Arc<Vec<io_types::pose::LocalPose>>>>,
+    pub(crate) animation_runtime: crate::animation::AnimationRuntime,
+    pub(crate) animation_error: Option<(u64, io_types::pose::PoseError)>,
+    pub(crate) pose_time: f64,
     changes: std::sync::Arc<crate::ChangeLog>,
     interiors: std::sync::Arc<[crate::Interior]>,
     portals: std::sync::Arc<[crate::Portal]>,
@@ -24,8 +29,20 @@ pub struct World {
     physics_runtime: crate::physics::Runtime,
 }
 impl World {
+    pub(crate) fn set_joint_attachment(&mut self, child: u64, attachment: Option<std::sync::Arc<crate::JointAttachment>>) {
+        if let Some(&index) = self.by_id.get(&child) {
+            match &attachment {
+                Some(binding) => { self.animation_runtime.attached_items.insert(child, binding.clone()); }
+                None => { self.animation_runtime.attached_items.remove(&child); }
+            }
+            self.items[index].joint_attachment = attachment;
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
     pub fn snapshot(&self) -> crate::WorldSnapshot {
         crate::WorldSnapshot {
+            poses: self.poses.clone(),
+            animation_error: self.animation_error.clone(),
             changes: self.changes.clone(),
             interiors: self.interiors.clone(),
             portals: self.portals.clone(),
@@ -49,6 +66,7 @@ impl World {
         let mut index = SpatialIndex::default();
         let mut by_id = HashMap::new();
         for item in &mut items {
+            if item.joint_attachment.is_some() { return Err("bind joint attachments after registering poses".into()); }
             item.transform.snap();
             item.validate()
                 .map_err(|e| format!("item {}: {e}", item.id))?;
@@ -72,6 +90,11 @@ impl World {
             .filter_map(|(i, item)| item.physics_body.as_ref().map(|_| i))
             .collect();
         Ok(Self {
+            poses: HashMap::new(),
+            pose_recycle: HashMap::new(),
+            animation_runtime: Default::default(),
+            animation_error: None,
+            pose_time: 0.,
             changes: Default::default(),
             interiors: Default::default(),
             portals: Default::default(),
@@ -94,6 +117,13 @@ impl World {
     }
     pub fn physics_indices(&self) -> &[usize] {
         &self.physics_indices
+    }
+    pub(crate) fn animation_changed(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+    }
+    pub(crate) fn animation_binding_changed(&mut self) {
+        self.animation_changed();
+        self.spatial_revision = self.spatial_revision.wrapping_add(1);
     }
     pub fn changes(&self) -> &crate::ChangeLog {
         &self.changes
@@ -349,6 +379,20 @@ impl World {
         self.revision = self.revision.wrapping_add(1);
         true
     }
+    /// Restore durability on an intact item. This does not reverse depletion effects.
+    pub fn restore_durability(&mut self, target: u64, amount: u32) -> bool {
+        let Some(&index) = self.by_id.get(&target) else { return false; };
+        let item = &mut self.items[index];
+        let Some(value) = &item.durability else { return false; };
+        if value.current() == 0 || amount == 0 { return false; }
+        let next = value.current().saturating_add(amount).min(value.maximum());
+        if next == value.current() { return false; }
+        item.durability = Some(crate::Durability::new(next, value.maximum()).expect("bounded durability"));
+        let bounds = item.spatial_bounds();
+        self.record_item(index, bounds, false);
+        self.revision = self.revision.wrapping_add(1);
+        true
+    }
     /// The caller resolves a valid state through the appearance catalog first.
     pub fn set_visual_state(&mut self, target: u64, state: VisualStateId) -> bool {
         let Some(&index) = self.by_id.get(&target) else {
@@ -414,6 +458,10 @@ impl World {
         true
     }
     pub fn set_pose_3d(&mut self, item_id: u64, anchor: Vec3, rotation: Rotation) -> bool {
+        if self.item(item_id).is_some_and(|i| i.joint_attachment.is_some()) { return false; }
+        self.set_attachment_pose(item_id, anchor, rotation, None)
+    }
+    pub(crate) fn set_attachment_pose(&mut self, item_id: u64, anchor: Vec3, rotation: Rotation, scale: Option<Vec3>) -> bool {
         let Some(&id) = self.by_id.get(&item_id) else {
             return false;
         };
@@ -426,6 +474,7 @@ impl World {
         item.transform.snap();
         item.transform.anchor = anchor;
         item.transform.rotation = rotation;
+        if let Some(scale) = scale { item.transform.size = scale; }
         if item.validate().is_err() {
             item.transform = previous;
             return false;
@@ -438,7 +487,7 @@ impl World {
         }
         self.index.remove(id, old);
         self.index.insert(id, item.spatial_bounds());
-        if previous.anchor != anchor || previous.rotation != rotation {
+        if previous.anchor != anchor || previous.rotation != rotation || previous.size != self.items[id].transform.size {
             let occlusion =
                 self.items[id].collider.is_some() && self.items[id].character_body.is_none();
             self.record_item(id, old, occlusion);
@@ -460,6 +509,19 @@ impl World {
         }
     }
     pub fn simulate(&mut self, active: &[usize], dt: f32) {
+        self.simulate_with(active, dt, |_| ());
+    }
+    /// Completes pose evaluation after a plugin's post-physics updates, exactly once per tick.
+    pub fn simulate_with(&mut self, active: &[usize], dt: f32, after: impl FnOnce(&mut Self)) {
+        if !dt.is_finite() || dt <= 0. {
+            return;
+        }
+        self.simulate_state(active, dt);
+        self.pose_time += f64::from(dt);
+        after(self);
+        self.run_animators(active, dt);
+    }
+    fn simulate_state(&mut self, active: &[usize], dt: f32) {
         if !dt.is_finite() || dt <= 0. {
             return;
         }
@@ -507,6 +569,7 @@ impl World {
                 }
             }
             if self.items[id].needs_simulation()
+                || self.poses.contains_key(&self.items[id].id)
                 || self.items[id]
                     .physics_body
                     .as_ref()

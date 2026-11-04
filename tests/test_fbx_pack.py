@@ -5,14 +5,54 @@ import math
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / "tools"))
-from fbx_pack_contract import check_skeleton, clip_id, planar_drift
+from fbx_pack_contract import (bone_mapping, check_skeleton, clip_id, mapped_signature,
+                               planar_drift, select_fbx)
 
 
 class FbxContractTests(unittest.TestCase):
+    def test_namespace_matching_is_opt_in_unique_and_still_validates_proportions(self):
+        identity=[1.,0.,0.,0.,0.,1.,0.,0.,0.,0.,1.,0.,0.,0.,0.,1.]
+        base={"rig:Hips":{"parent":None,"matrix":identity},
+              "rig:Arm":{"parent":"rig:Hips","matrix":identity.copy()}}
+        other={"rig1:Hips":{"parent":None,"matrix":identity.copy()},
+               "rig1:Arm":{"parent":"rig1:Hips","matrix":identity.copy()}}
+        with self.assertRaises(ValueError):
+            bone_mapping(base,other)
+        mapping=bone_mapping(base,other,True)
+        self.assertEqual(mapping,{"rig:Hips":"rig1:Hips","rig:Arm":"rig1:Arm"})
+        self.assertEqual(check_skeleton(base,mapped_signature(other,mapping)),[0.,0.,0.])
+        other["rig1:Arm"]["matrix"][7]=.1
+        with self.assertRaises(ValueError):
+            check_skeleton(base,mapped_signature(other,mapping))
+        with self.assertRaises(ValueError):
+            bone_mapping(base,{"rig1:Hips":{},"rig2:Hips":{}},True)
+        with self.assertRaises(ValueError):
+            bone_mapping(base,{"rig1:Hips":{},"rig1:Leg":{}},True)
+        with self.assertRaises(ValueError):
+            mapped_signature(other,{"rig:Hips":"rig1:Hips","rig:Arm":"rig1:Hips"})
+
+    def test_extra_files_are_explicit_deduplicated_and_checked_before_import(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            pack=root/"pack"
+            pack.mkdir()
+            # Empty test fixtures are discovery inputs, never passed to Blender.
+            for path in [pack/"X Bot.fbx",pack/"idle.fbx",root/"Punching.fbx"]:
+                path.touch()
+            files=select_fbx(pack,"X Bot.fbx",[root/"Punching.fbx",root/"Punching.fbx"])
+            self.assertEqual(len(files),3)
+            self.assertIn((root/"Punching.fbx").resolve(),files)
+            with self.assertRaises(ValueError):
+                select_fbx(pack,"X Bot.fbx",[root/"missing.fbx"])
+            (root/"IDLE.fbx").touch()
+            with self.assertRaises(ValueError):
+                select_fbx(pack,"X Bot.fbx",[root/"IDLE.fbx"])
+
     def test_names_and_planar_motion_policy(self):
         self.assertEqual(clip_id("cover to stand (2)"),"cover_to_stand_2")
         with self.assertRaises(ValueError):
@@ -67,7 +107,8 @@ class ExportedMixamoTests(unittest.TestCase):
         package=json.loads((self.directory / "package.json").read_text())
         catalog=json.loads((self.directory / "catalog.json").read_text())
         names={a["name"] for a in self.gltf["animations"]}
-        self.assertEqual(len(names),24)
+        self.assertEqual(len(names),26)
+        self.assertTrue({"body_block", "punching"}.issubset(names))
         self.assertEqual(names,set(package["assets"][0]["clips"]))
         self.assertEqual(names,{c["clip"] for c in catalog["clips"]})
         self.assertEqual(len(self.gltf["skins"][0]["joints"]),65)
@@ -75,6 +116,26 @@ class ExportedMixamoTests(unittest.TestCase):
             for sampler in animation["samplers"]:
                 self.assertIn(sampler.get("interpolation","LINEAR"),("LINEAR","STEP"))
             self.assertTrue(any(len(set(self.values(s["output"])))>1 for s in animation["samplers"]))
+
+    def test_retargeted_attacks_preserve_joint_offsets_and_preview_speed(self):
+        joints=set(self.gltf["skins"][0]["joints"])
+        hip=next(i for i,n in enumerate(self.gltf["nodes"]) if n.get("name")=="mixamorig:Hips")
+        for animation in self.gltf["animations"]:
+            if animation["name"] not in {"body_block", "punching"}:
+                continue
+            for channel in animation["channels"]:
+                target=channel["target"]
+                if target["node"] not in joints or target["node"]==hip:
+                    continue
+                if target["path"] in {"translation", "scale"}:
+                    values=self.values(animation["samplers"][channel["sampler"]]["output"])
+                    rest=self.gltf["nodes"][target["node"]].get(target["path"], [1.,1.,1.] if target["path"]=="scale" else [0.,0.,0.])
+                    for value in values:
+                        self.assertLess(math.dist(value,rest),.001)
+        scene=json.loads((self.directory / "combat-preview.json").read_text())
+        animations=[i["animation"] for i in scene["items"] if "animation" in i]
+        self.assertEqual({a["clip"] for a in animations},{"body_block","punching"})
+        self.assertTrue(all(a["speed"]==1.2 for a in animations))
 
     def test_in_place_loops_remove_travel_without_replacing_other_bones(self):
         clips={a["name"]:a for a in self.gltf["animations"]}

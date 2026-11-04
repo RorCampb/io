@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "dimensions": [
+    100,
+    100,
+    30
+  ],
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "simulation": {
+    "tick_hz": 60
+  },
+  "camera": {
+    "target": [
+      1.5,
+      0.0,
+      1
+    ],
+    "zoom": 5,
+    "render_distance": 120
+  },
+  "assets": [
+    {
+      "name": "box",
+      "builtin": "box"
+    }
+  ],
+  "packages": [
+    {
+      "namespace": "mixamo",
+      "file": "package.json"
+    }
+  ],
+  "items": [
+    {
+      "name": "floor",
+      "asset": "box",
+      "position": [
+        -1.5,
+        -1.5,
+        -0.2
+      ],
+      "scale": [
+        6.0,
+        3.0,
+        0.15
+      ],
+      "tint": [
+        0.13,
+        0.18,
+        0.2
+      ]
+    },
+    {
+      "name": "body_block",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        0.0,
+        0.0,
+        0
+      ],
+      "animation": {
+        "clip": "body_block",
+        "speed": 1.2
+      }
+    },
+    {
+      "name": "punching",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        3.0,
+        0.0,
+        0
+      ],
+      "animation": {
+        "clip": "punching",
+        "speed": 1.2
+      }
+    }
+  ]
+}

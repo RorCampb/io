@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "dimensions": [
+    100,
+    100,
+    30
+  ],
+  "simulation": {
+    "tick_hz": 60
+  },
+  "camera": {
+    "target": [
+      50,
+      50,
+      1.33
+    ],
+    "follow": "dodger",
+    "zoom": 4,
+    "render_distance": 120,
+    "orbit": {
+      "target_height_fraction": 0.7,
+      "min_distance": 0.4,
+      "max_distance": 35,
+      "clearance": 0.12,
+      "response_seconds": 0.18,
+      "lookahead_seconds": 0
+    },
+    "projection": {
+      "type": "zoom_perspective",
+      "start_zoom": 1.5,
+      "end_zoom": 5,
+      "vertical_fov_degrees": 45,
+      "near_clip": 0.05,
+      "smoothing_seconds": 0.16
+    }
+  },
+  "portals": [],
+  "interiors": [],
+  "assets": [
+    {
+      "name": "stone",
+      "builtin": "box"
+    }
+  ],
+  "packages": [
+    {
+      "namespace": "mixamo",
+      "file": "../action-adventure/package.json"
+    }
+  ],
+  "items": [
+    {
+      "name": "arena",
+      "asset": "stone",
+      "position": [
+        41,
+        42,
+        -0.4
+      ],
+      "scale": [
+        18,
+        20,
+        0.4
+      ],
+      "tint": [
+        0.22,
+        0.27,
+        0.29
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            9,
+            10,
+            0.2
+          ]
+        },
+        "offset": [
+          9,
+          10,
+          0.2
+        ]
+      }
+    },
+    {
+      "name": "hero",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        50,
+        56,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.35,
+        0.6,
+        1.0
+      ]
+    },
+    {
+      "name": "dodger",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        50,
+        50,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.56,
+        0.25
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        1,
+        0
+      ]
+    }
+  ],
+  "traversal": {
+    "player": "hero",
+    "walk_speed": 4.2,
+    "crouch_speed": 0.95,
+    "jump_speed": 4.5,
+    "gravity": 9.81,
+    "standing_height": 1.9,
+    "crouch_height": 1.15,
+    "turn_speed": 15,
+    "blend_seconds": 0.12,
+    "clips": {
+      "idle": {
+        "clip": "idle",
+        "speed": 1,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "walk": {
+        "clip": "running_in_place",
+        "speed": 1.05,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "crouch_idle": {
+        "clip": "crouched_sneaking_left",
+        "speed": 0,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "crouch_walk": {
+        "clip": "crouched_sneaking_left",
+        "speed": 0.9,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "jump": {
+        "clip": "jumping_up",
+        "speed": 1,
+        "looping": false,
+        "fixed_root_height": true
+      },
+      "fall": {
+        "clip": "falling_idle",
+        "speed": 1,
+        "looping": true,
+        "fixed_root_height": true
+      },
+      "land": {
+        "clip": "hard_landing",
+        "speed": 1,
+        "looping": false,
+        "fixed_root_height": false
+      }
+    },
+    "navigation": {
+      "domain": {
+        "origin": [
+          41,
+          42,
+          0
+        ],
+        "size": [
+          18,
+          20
+        ],
+        "cell_size": 0.4
+      },
+      "planning": "background",
+      "expansions_per_tick": 16,
+      "agents": [
+        {
+          "item": "dodger",
+          "goal": [
+            50,
+            50,
+            0
+          ],
+          "can_crouch": true,
+          "steering": {
+            "acceleration": 18,
+            "braking": 24,
+            "arrival_response": 0.1
+          }
+        }
+      ]
+    },
+    "observations": [
+      {
+        "observer": "dodger",
+        "target": "hero",
+        "notice_attention": 0.15,
+        "vision": {
+          "range": 20,
+          "fov_degrees": 360,
+          "gain_per_second": 5,
+          "decay_per_second": 0.6
+        }
+      }
+    ],
+    "battle": {
+      "members": [
+        {
+          "item": "dodger",
+          "role": "melee"
+        }
+      ],
+      "dodge": {
+        "chance": 0.7,
+        "reaction_seconds": 0.22,
+        "cooldown_seconds": 1.5,
+        "distance": 1.8,
+        "action_seconds": 0.9,
+        "seed": 10
+      },
+      "dodge_drill": {
+        "interval_seconds": 4,
+        "windup_seconds": 1,
+        "radius": 0.65
+      }
+    },
+    "debug_routes": true
+  }
+}

@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "dimensions": [
+    20,
+    20,
+    12
+  ],
+  "simulation": {
+    "tick_hz": 60
+  },
+  "camera": {
+    "target": [
+      10,
+      10,
+      1.33
+    ],
+    "follow": "hero",
+    "zoom": 6,
+    "render_distance": 120,
+    "orbit": {
+      "target_height_fraction": 0.7,
+      "min_distance": 0.4,
+      "max_distance": 35,
+      "clearance": 0.12,
+      "response_seconds": 0.18,
+      "lookahead_seconds": 0
+    },
+    "projection": {
+      "type": "zoom_perspective",
+      "start_zoom": 1.5,
+      "end_zoom": 5,
+      "vertical_fov_degrees": 45,
+      "near_clip": 0.05,
+      "smoothing_seconds": 0.16
+    }
+  },
+  "packages": [
+    {
+      "namespace": "mixamo",
+      "file": "../weapon-animations/package.json"
+    }
+  ],
+  "assets": [
+    {
+      "name": "stone",
+      "builtin": "box"
+    },
+    {
+      "name": "sword-mesh",
+      "file": "sword.gltf"
+    }
+  ],
+  "items": [
+    {
+      "name": "floor",
+      "asset": "stone",
+      "position": [
+        0,
+        0,
+        -0.2
+      ],
+      "scale": [
+        20,
+        20,
+        0.2
+      ],
+      "tint": [
+        0.22,
+        0.28,
+        0.31
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            10,
+            10,
+            0.1
+          ]
+        },
+        "offset": [
+          10,
+          10,
+          0.1
+        ]
+      }
+    },
+    {
+      "name": "strike-post",
+      "asset": "stone",
+      "position": [
+        10.55,
+        9.8,
+        0
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        2.2
+      ],
+      "tint": [
+        0.75,
+        0.38,
+        0.18
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.15,
+            0.15,
+            1.1
+          ]
+        },
+        "offset": [
+          0.15,
+          0.15,
+          1.1
+        ]
+      }
+    },
+    {
+      "name": "hero",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.35,
+        0.75,
+        1.0
+      ]
+    },
+    {
+      "name": "sword",
+      "asset": "sword-mesh",
+      "position": [
+        10,
+        10,
+        1.2
+      ],
+      "tint": [
+        0.85,
+        0.88,
+        0.95
+      ]
+    }
+  ],
+  "traversal": {
+    "player": "hero",
+    "walk_speed": 2.5,
+    "crouch_speed": 1.2,
+    "jump_speed": 4.5,
+    "gravity": 9.81,
+    "standing_height": 1.9,
+    "crouch_height": 1.15,
+    "turn_speed": 8,
+    "blend_seconds": 0.12,
+    "clips": {
+      "idle": {
+        "clip": "idle",
+        "speed": 1,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "walk": {
+        "clip": "running_in_place",
+        "speed": 1.05,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "crouch_idle": {
+        "clip": "crouched_sneaking_left",
+        "speed": 0,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "crouch_walk": {
+        "clip": "crouched_sneaking_left",
+        "speed": 1.14,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "jump": {
+        "clip": "jumping_up",
+        "speed": 1,
+        "looping": false,
+        "fixed_root_height": true
+      },
+      "fall": {
+        "clip": "falling_idle",
+        "speed": 1,
+        "looping": true,
+        "fixed_root_height": true
+      },
+      "land": {
+        "clip": "hard_landing",
+        "speed": 1,
+        "looping": false,
+        "fixed_root_height": false
+      }
+    },
+    "combat": {
+      "hand_bone": "mixamorig:RightHand",
+      "aim_bone": "mixamorig:RightArm",
+      "weapon": {
+        "item": "sword",
+        "length": 0.9,
+        "idle_clip": "2hand_idle",
+        "left_clip": "stable_sword_inward_slash",
+        "right_clip": "stable_sword_outward_slash",
+        "swing_speed": 0.3,
+        "max_speed": 22,
+        "max_acceleration": 320,
+        "stiffness": 1000,
+        "damping": 45
+      }
+    }
+  }
+}

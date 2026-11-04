@@ -5,6 +5,8 @@ edition = "2021"
 
 [dependencies]
 io-types = { path = "../../crates/io-types" }
+io-assets = { path = "../../crates/io-assets" }
+glam = "0.29.3"
 io-world = { path = "../../crates/io-world" }
 io-game = { path = "../../crates/io-game" }
 io-traversal = { path = "../../crates/io-traversal" }

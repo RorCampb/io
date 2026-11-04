@@ -75,13 +75,24 @@ int main(int argc, char **argv) {
     bool single_thread=false;
     bool show_hud=true;
     bool editor=false;
+    bool animation_preview=false, speed_drag=false;
+    float preview_speed=0.25f;
     double capture_at=0.;
     BenchmarkOptions benchmark={.frames=600,.warmup=120};
     for(int i=1;i<argc;i++){
         if(strcmp(argv[i],"--smoke-test")==0)smoke=true;
         else if(strcmp(argv[i],"--single-thread")==0)single_thread=true;
         else if(strcmp(argv[i],"--editor")==0)editor=true;
+        else if(strcmp(argv[i],"--swing-inspector")==0){
+            animation_preview=true;
+            if(setenv("IO_SCENE","assets/weapon-animations/swing-inspector.json",1)!=0){perror("IO_SCENE");return 1;}
+        }
         else if(strcmp(argv[i],"--no-hud")==0)show_hud=false;
+        else if(strcmp(argv[i],"--joint-guides")==0 && i+1<argc){
+            if(setenv("IO_JOINT_GUIDES",argv[++i],1)!=0){perror("IO_JOINT_GUIDES");return 1;}
+        }else if(strcmp(argv[i],"--physical-reactions")==0 && i+1<argc){
+            if(setenv("IO_PHYSICAL_REACTIONS",argv[++i],1)!=0){perror("IO_PHYSICAL_REACTIONS");return 1;}
+        }
         else if(strcmp(argv[i],"--tick-hz")==0 && i+1<argc){
             unsigned int hz;
             if(!parse_count(argv[++i],&hz) || hz<4 || hz>1000){
@@ -109,7 +120,7 @@ int main(int argc, char **argv) {
             benchmark.orbit=true;
         }else if(strcmp(argv[i],"--benchmark-watch")==0){
             benchmark.watch=true;
-        }else{fprintf(stderr,"Usage: %s [--scene scene.json] [--editor] [--tick-hz 4..1000] [--single-thread] [--no-hud] [--smoke-test | --capture-at seconds | --benchmark-out result.json [--benchmark-frames N] [--warmup N] [--benchmark-orbit]]\n",argv[0]);return 1;}
+        }else{fprintf(stderr,"Usage: %s [--scene scene.json | --swing-inspector] [--editor] [--joint-guides item] [--physical-reactions item] [--tick-hz 4..1000] [--single-thread] [--no-hud] [--smoke-test | --capture-at seconds | --benchmark-out result.json [--benchmark-frames N] [--warmup N] [--benchmark-orbit]]\n",argv[0]);return 1;}
     }
     if(smoke && capture){fprintf(stderr,"Choose either smoke testing or capture\n");return 1;}
     if(editor && (smoke||benchmark.output||!getenv("IO_SCENE"))){fprintf(stderr,"Editor requires --scene and cannot benchmark/smoke test\n");return 1;}
@@ -155,7 +166,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    bool threaded = !editor && !single_thread && !smoke && !capture && !benchmark.output;
+    bool threaded = !animation_preview && !editor && !single_thread && !smoke && !capture && !benchmark.output;
     IoApp *app = threaded ? io_app_new_realtime() : io_app_new();
     if (app == NULL) {
         renderer_destroy(&renderer);
@@ -210,9 +221,24 @@ int main(int argc, char **argv) {
         if(attention_enabled)attention_ui_refresh(&attention,app,input_width,input_height);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+            if(animation_preview){
+                if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) speed_drag=false;
+                if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT &&
+                   event.button.x>=20 && event.button.x<=360 && event.button.y>=input_height-92 && event.button.y<=input_height-16){
+                    speed_drag=true; SDL_CaptureMouse(SDL_TRUE);
+                }
+                if(speed_drag && (event.type==SDL_MOUSEMOTION || (event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT) || (event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT))){
+                    int x=event.type==SDL_MOUSEMOTION?event.motion.x:event.button.x;
+                    preview_speed=roundf(fminf(1.f,fmaxf(0.f,(x-36.f)/300.f))*200.f)/100.f;
+                    if(event.type==SDL_MOUSEBUTTONUP){speed_drag=false;SDL_CaptureMouse(SDL_FALSE);}
+                    continue;
+                }
+            }
             if(attention_enabled&&attention_ui_event(&attention,&event))continue;
             if(input_trackpad_event(&trackpad,&event))continue;
             if(editor && editor_ui_event(&ui,app,&event))continue;
+            /* Absolute combat aim is sampled once per frame, never also orbit-dragged. */
+            if(game.pointer_aim && event.type==SDL_MOUSEMOTION)continue;
             IoGameAction game_action;
             InputResult game_result=input_game_translate(&event,game.enabled!=0&&(!editor||ui.view.playing),&game_action);
             if(game_result==INPUT_CONSUMED)continue;
@@ -259,13 +285,20 @@ int main(int argc, char **argv) {
             /* Apply orbit before converting held WASD through the current camera basis. */
             io_app_game_view(app,&game);
             bool moving=game.free_movement && focused;
+            int mx,my; Uint32 buttons=SDL_GetMouseState(&mx,&my);
+            bool pointer=focused && game.pointer_aim && input_width>0 && input_height>0;
+            io_app_game_action(app,15,pointer,pointer?2.f*(float)mx/(float)input_width-1.f:0.f,
+                pointer?2.f*(float)my/(float)input_height-1.f:0.f);
             float x=moving?(float)(keys[SDL_SCANCODE_D]-keys[SDL_SCANCODE_A]):0.f;
             float y=moving?(float)(keys[SDL_SCANCODE_W]-keys[SDL_SCANCODE_S]):0.f;
             io_app_game_action(app,2,0,x,y);
+            bool attack=pointer && (buttons&SDL_BUTTON_LMASK) && !hud_contains_point(&renderer.hud,(float)mx,(float)my);
+            io_app_game_action(app,14,attack,0,0);
+            bool rotate=pointer && (buttons&SDL_BUTTON_RMASK) && !hud_contains_point(&renderer.hud,(float)mx,(float)my);
+            io_app_game_action(app,16,rotate,0,0);
             io_app_game_action(app,12,moving && (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]),0,0);
         }
-        io_app_update(app,capture?0.f:(smoke?0.125f:elapsed));
-        io_app_game_view(app,&game);hud_set_game(&renderer.hud,&game);
+        io_app_update(app,capture?0.f:(smoke?0.125f:elapsed*(animation_preview?preview_speed:1.f)));
         int width, height, drawable_width, drawable_height;
         // Query both sizes each frame to also catch moves between displays with different DPI.
         SDL_GetWindowSize(window, &width, &height);
@@ -290,9 +323,22 @@ int main(int argc, char **argv) {
             return 1;
         }
 
+        /* Frame preparation resolves camera collision; project HUD anchors only
+           after that so overlays and geometry use the same final camera. */
+        io_app_game_view(app,&game);hud_set_game(&renderer.hud,&game);
         if(!renderer_draw(&renderer,&frame)){exit_code=1;break;}
         if(!editor && frame.guide_ends[2]>0 && !renderer_draw_guides(&renderer,&frame)){exit_code=1;break;}
         if(!editor && show_hud && !smoke && !capture && !renderer_draw_hud(&renderer)){exit_code=1;break;}
+        if(animation_preview && !smoke && !capture){
+            HudElement e[5]={0};
+            e[0]=(HudElement){.x=20,.y=height-92,.w=340,.h=76,.color={.025f,.045f,.05f,.95f}};
+            e[1]=(HudElement){.x=32,.y=height-80,.scale=1.5f,.color={1,.85f,.15f,1}};
+            snprintf(e[1].text,sizeof(e[1].text),"SWING SPEED %.2fX",preview_speed);
+            e[2]=(HudElement){.x=36,.y=height-46,.w=300,.h=5,.color={.2f,.28f,.3f,1}};
+            e[3]=(HudElement){.x=32+150*preview_speed,.y=height-52,.w=8,.h=17,.color={1,.85f,.15f,1}};
+            e[4]=(HudElement){.x=32,.y=height-27,.scale=1.f,.color={.75f,.85f,.85f,1},.text="0X PAUSE                         2X"};
+            if(!hud_draw_elements(&renderer.hud,width,height,e,5)){exit_code=1;break;}
+        }
         if(attention_enabled){
             attention_ui_refresh(&attention,app,width,height);
             if(!attention_ui_draw(&attention)){exit_code=1;break;}

@@ -122,6 +122,21 @@ pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, 
             })
             .collect::<Result<Vec<_>, String>>()?;
         plugin = plugin.with_barriers(&barriers, world)?;
+        if let Some(settings) = def.combat.clone().or_else(|| def.battle.as_ref().and_then(|b| b.combat.clone())) {
+            let weapon = settings.weapon.as_ref().map(|w| {
+                let index = library.config.items.iter().position(|i| i.name == w.item).ok_or("unknown weapon item")?;
+                Ok::<_, String>(world.items()[index].id)
+            }).transpose()?;
+            let names = std::iter::once(def.player.as_str()).chain(def.battle.iter().flat_map(|b| b.members.iter().map(|m| m.item.as_str())));
+            let models = names.map(|name| {
+                let index = library.config.items.iter().position(|i| i.name == name).ok_or("unknown combat item")?;
+                let item = &world.items()[index];
+                let appearance = library.appearance(item.renderable.as_ref().ok_or("missing combat appearance")?.appearance_id).ok_or("unknown combat appearance")?;
+                Ok((item.id, library.models[appearance.base_mesh as usize - 1].clone()))
+            }).collect::<Result<Vec<_>, String>>()?;
+            plugin = plugin.with_combat(settings, models, world)?;
+            if let Some(item) = weapon { plugin = plugin.with_weapon(item, world)?; }
+        }
         let session =
             io_game::Session::register(plugin, world).map_err(|e| format!("traversal: {e:?}"))?;
         return Ok(crate::game::Game::Traversal {
@@ -158,6 +173,21 @@ pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, 
     }
 }
 pub fn world(library: &ModelLibrary) -> Result<World, String> {
+    world_with_reactions(library).map(|(world, _)| world)
+}
+pub fn world_with_reactions(
+    library: &ModelLibrary,
+) -> Result<(World, Option<crate::reaction_demo::Presentation>), String> {
+    let mut world = base_world(library)?;
+    let reactions = library
+        .config
+        .physical_reactions
+        .as_ref()
+        .map(|definition| crate::reaction_demo::install_definition(library, &mut world, definition))
+        .transpose()?;
+    Ok((world, reactions))
+}
+fn base_world(library: &ModelLibrary) -> Result<World, String> {
     let config = &library.config;
     let origin = vec(config.origin);
     let mut names = HashMap::new();
@@ -224,6 +254,11 @@ pub fn world(library: &ModelLibrary) -> Result<World, String> {
                 local_bounds: appearance.occupancy_bounds,
             },
             renderable: Some(Renderable {
+                skeleton: if model.joint_count() == 0 {
+                    None
+                } else {
+                    Some(model.skeleton().map_err(|e| e.to_string())?.id())
+                },
                 appearance_id,
                 visual_state: state_id(spec.visual_state.as_deref().unwrap_or("default"))?,
                 visual_state_count: appearance.states.len() as u32,
@@ -333,6 +368,7 @@ pub fn world(library: &ModelLibrary) -> Result<World, String> {
     if let Some(terrain) = &config.terrain {
         world.set_terrain(terrain.resolve()?);
     }
+    library.bind_clip_animations(&mut world)?;
     Ok(world)
 }
 

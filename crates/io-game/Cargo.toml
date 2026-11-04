@@ -6,3 +6,4 @@ edition = "2021"
 [dependencies]
 io-types = { path = "../io-types" }
 io-world = { path = "../io-world" }
+io-assets = { path = "../io-assets" }

@@ -28,6 +28,8 @@ pub struct Definition {
     pub barrier_cycles: Vec<crate::BarrierDefinition>,
     #[serde(default)]
     pub battle: Option<BattleDefinition>,
+    #[serde(default)]
+    pub combat: Option<crate::combat::CombatSettings>,
 }
 impl Deref for Definition {
     type Target = Locomotion;
@@ -40,6 +42,10 @@ impl Definition {
         self.barrier_cycle.iter().chain(&self.barrier_cycles)
     }
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(settings) = &self.combat { settings.validate()?; }
+        if self.combat.is_some() && self.battle.as_ref().is_some_and(|b| b.combat.is_some()) {
+            return Err("choose standalone or battle combat, not both".into());
+        }
         if self.player.is_empty() || self.player.len() > 64 {
             return Err("invalid traversal player".into());
         }
@@ -103,6 +109,9 @@ impl Definition {
         if let Some(battle) = &self.battle {
             battle.validate()?;
             let navigation = self.navigation.as_ref().ok_or("battle needs navigation")?;
+            if battle.dodge.is_some() && navigation.athletics.is_some() {
+                return Err("battle dodge currently requires surface locomotion".into());
+            }
             for member in &battle.members {
                 let npc = navigation
                     .agents

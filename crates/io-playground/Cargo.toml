@@ -5,9 +5,11 @@ edition = "2021"
 
 [dependencies]
 io-types = { path = "../io-types" }
+io-assets = { path = "../io-assets" }
 io-world = { path = "../io-world" }
 io-game = { path = "../io-game" }
 io-perception = { path = "../io-perception" }
 io-traversal = { path = "../io-traversal" }
 io-locomotion = { path = "../../plugins/io-locomotion" }
 serde = { version = "1", features = ["derive"] }
+glam = "0.29.3"

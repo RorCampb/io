@@ -65,7 +65,7 @@ impl Appearance {
     pub fn resolve(
         spec: &AppearanceConfig,
         names: &HashMap<String, u32>,
-        models: &[Model],
+        models: &[std::sync::Arc<Model>],
     ) -> Result<Self, String> {
         let base = *names
             .get(&spec.base_asset)
@@ -100,7 +100,7 @@ impl Appearance {
         &mut self,
         specs: &[LodConfig],
         names: &HashMap<String, u32>,
-        models: &[Model],
+        models: &[std::sync::Arc<Model>],
     ) -> Result<LodGroup, String> {
         if specs.is_empty() {
             return Err("a visual state needs at least one LOD".into());

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Reusable gameplay lifecycle and round framework. Concrete game rules live in plugins.
+pub mod animation;
 pub mod channel;
 mod plugin;
 mod round;

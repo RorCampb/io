@@ -65,6 +65,7 @@ gpu-test: $(BUILD_DIR)/renderer-buffer-test
 	./$(BUILD_DIR)/renderer-buffer-test --attention
 	./$(BUILD_DIR)/renderer-buffer-test --pursuit
 	./$(BUILD_DIR)/renderer-buffer-test --reactions
+	./$(BUILD_DIR)/renderer-buffer-test --combat
 
 smoke: $(APP)
 	./$(APP) --smoke-test

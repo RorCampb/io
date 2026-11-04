@@ -50,6 +50,7 @@ fn fixture() -> (World, Game) {
         barrier_cycle: None,
         barrier_cycles: vec![],
         battle: None,
+        combat: None,
         locomotion: Locomotion {
             walk_speed: 2.1,
             crouch_speed: 0.95,
@@ -164,6 +165,7 @@ fn attention_route_fixture(threshold: f32) -> (World, Game) {
         barrier_cycle: None,
         barrier_cycles: vec![],
         battle: None,
+        combat: None,
     };
     let plugin = Traversal::with_npcs(
         definition,

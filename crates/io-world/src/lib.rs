@@ -1,7 +1,15 @@
 #![forbid(unsafe_code)]
 //! Retained items, world coordinates, subdivisions, and spatial queries.
 //! Model IDs are opaque references resolved by the application.
+mod animation;
+mod attachment;
+pub use attachment::{attachment_matrix, JointAttachment};
+#[cfg(test)]
+mod animation_tests;
 mod character;
+pub use animation::{
+    AnimationBinding, AnimationInput, AnimationStage, AnimatorHandle, PosePublication,
+};
 mod support;
 #[cfg(test)]
 mod support_tests;
@@ -10,6 +18,8 @@ pub use support::{
     CharacterSupport, CharacterWalk, SupportProbe,
 };
 mod geometry;
+mod cast;
+pub use cast::{cast_padded_segment, CastContact};
 mod interior;
 mod portal;
 pub use character::{
@@ -60,6 +70,7 @@ pub use components::{
 pub use effect::{AnimationEvent, AnimationEvents, Damage, Effect, EffectKind};
 pub use item::Item;
 pub use motion::{AnimationState, PathMotion, Playback};
+pub use physics::parts;
 pub use physics::{
     BodyKind, Collider, ColliderShape, ContactDiagnostics, ContactEvent, ContactPassStats,
     PhysicsBody, PhysicsOverlapAudit, PhysicsSettings, PhysicsStats, SleepSettings, SolverMode,

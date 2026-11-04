@@ -39,8 +39,39 @@ pub(crate) struct RouteCoordinator<D: TraversalExecutor> {
     reconsider_requested: bool,
     pub priority: NavigationPriority,
     priority_seconds: f32,
+    pub local_action: Option<(Waypoint<<D::Routes as RouteProvider>::Action>, f32)>,
 }
 impl<D: TraversalExecutor> RouteCoordinator<D> {
+    pub fn interrupt(
+        &mut self,
+        ticket: NavigationTicket,
+        step: Waypoint<<D::Routes as RouteProvider>::Action>,
+        seconds: f32,
+        world: &dyn WorldView,
+    ) -> Result<(), NavigationError> {
+        if ticket != self.feedback.ticket {
+            return Err(NavigationError::StaleTicket);
+        }
+        if self.local_action.is_some()
+            || !step.position.finite()
+            || !seconds.is_finite()
+            || !(0.05..=2.).contains(&seconds)
+        {
+            return Err(NavigationError::InvalidConfiguration);
+        }
+        self.executor
+            .validate_local_action(world, step)
+            .map_err(|_| NavigationError::InvalidConfiguration)?;
+        self.executor.cancel();
+        self.active_step = None;
+        self.inflight = None;
+        self.inline_reconsider = None;
+        self.reconsider_requested = false;
+        self.reconsider_after_plan = false;
+        self.local_action = Some((step, seconds));
+        self.prioritize(ticket, NavigationPriority::Urgent, seconds)?;
+        Ok(())
+    }
     pub fn prioritize(
         &mut self,
         ticket: NavigationTicket,
@@ -65,6 +96,7 @@ impl<D: TraversalExecutor> RouteCoordinator<D> {
         self.executor.navigation_priority(self.priority);
     }
     pub fn set_planning(&mut self, mode: PlanningMode) {
+        self.local_action = None;
         self.background = mode == PlanningMode::Background;
         self.inflight = None;
         self.inline_reconsider = None;
@@ -120,6 +152,7 @@ impl<D: TraversalExecutor> RouteCoordinator<D> {
             reconsider_requested: false,
             priority: NavigationPriority::Routine,
             priority_seconds: 0.,
+            local_action: None,
             active_step: None,
             inputs_revision: None,
             executor: binding.executor,
@@ -154,6 +187,10 @@ impl<D: TraversalExecutor> RouteCoordinator<D> {
             .checked_add(1)
             .ok_or(NavigationError::RevisionExhausted)?;
         self.goal = goal;
+        if self.local_action.take().is_some() {
+            self.executor.cancel();
+            self.follower.agent.retry();
+        }
         self.priority = NavigationPriority::Routine;
         self.priority_seconds = 0.;
         self.executor.navigation_priority(self.priority);
@@ -389,6 +426,55 @@ impl<D: TraversalExecutor> RouteCoordinator<D> {
             .anchor;
         self.goal_age += dt;
         let (mut budget, planner) = (planning.budget, planning.service);
+        if let Some((step, remaining)) = self.local_action {
+            planner.cancel(actor);
+            let result = self.executor.execute_local(
+                world,
+                step,
+                dt.min(remaining),
+                nav,
+                &self.follower.agent,
+            );
+            let finished = result
+                .as_ref()
+                .map_or(true, |r| r.progress != Progress::Running)
+                || remaining <= dt;
+            if finished {
+                self.local_action = None;
+                self.executor.cancel();
+                self.follower.agent.retry();
+                self.pending = self.goal.is_some();
+                self.priority = NavigationPriority::Routine;
+                self.priority_seconds = 0.;
+                self.executor.navigation_priority(self.priority);
+            } else {
+                self.local_action = Some((step, remaining - dt));
+            }
+            let execution = result?;
+            for event in execution.events {
+                events.push(MovementEvent::Execution { actor, tick, event });
+            }
+            self.feedback.execution = execution.feedback;
+            self.feedback.execution_ticket = self.feedback.ticket;
+            self.feedback.tick = tick;
+            self.feedback.status = if !finished {
+                NavigationStatus::Following
+            } else if self.goal.is_some() {
+                NavigationStatus::Planning
+            } else {
+                NavigationStatus::Idle
+            };
+            let reported = (self.feedback.ticket.revision, self.feedback.status);
+            if reported != self.reported {
+                events.push(MovementEvent::Navigation {
+                    ticket: self.feedback.ticket,
+                    tick,
+                    status: self.feedback.status,
+                });
+                self.reported = reported;
+            }
+            return Ok(());
+        }
         if !self.background {
             if self.reconsider_requested && self.inline_reconsider.is_none() {
                 self.reconsider_requested = false;

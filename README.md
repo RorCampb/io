@@ -28,6 +28,28 @@ For the animated dungeon entrance (WASD, Space jump, hold Shift crouch):
 See [Dungeon Entry](docs/dungeon.md) for controls, plugin/asset contracts and
 the current collision and guided-camera limitations.
 
+For a time-sampled joint-target ghost beside the player (same movement controls):
+
+```sh
+./build/release/io --scene assets/dungeon/entry.json --joint-guides hero
+```
+
+See [Joint Targets](docs/joint-targets.md) for the existing `Stage` integration,
+shared rig ownership and the boundary between animation targets and physical drives.
+
+Custom clip players, procedural animation and pose modifiers use the same public
+pose contract as built-in playback. See [Animation Plugins](docs/animation-plugins.md).
+Run the standalone Rust example with `cargo run -p io-game --example procedural_animation`.
+
+For physical upper-body recoil layered onto the existing animation:
+
+```sh
+./build/release/io --scene assets/dungeon/entry.json --physical-reactions hero --joint-guides hero
+```
+
+See [Physical Reactions](docs/physical-reactions.md) for shared part rigs, typed
+plugin actions and the current animation-anchored rotational-body scope.
+
 For autonomous NPC navigation through the dungeon:
 
 ```sh
@@ -164,6 +186,10 @@ See [Game Prototype](docs/game.md) for controls, `io-game` contracts and physica
 death knockback. Existing scenes remain game-disabled unless they opt in.
 See [Game Plugins](docs/game-plugins.md) for the reusable round framework and
 the separate `io-encounter` example plugin.
+The [Controlled Dodge Exercise](docs/dodge-demo.md) shows one idle NPC reacting
+probabilistically to telegraphed attacks: `./build/release/io --scene assets/dungeon/dodge.json`.
+The [Pathfinder Combat Exercise](docs/battle-combat.md) adds punches, blocking and
+physical recoil to the dungeon squad: `./build/release/io --scene assets/dungeon/battle-combat.json`.
 The [1 km2 Village Demo](docs/villages.md) adds terrain-aware wandering, households,
 200 dialogue lines, off-camera NPC schedules and three recruitable companions:
 `./build/release/io --scene assets/villages/world.json`.

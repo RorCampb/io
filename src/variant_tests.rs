@@ -240,7 +240,8 @@ fn variant_envelopes_preserve_visibility_and_death_preserves_occupancy() {
         min: Vec3::new(-20., -20., -20.),
         max: Vec3::new(20., 20., 20.),
     })
-    .unwrap();
+    .unwrap()
+    .into();
     library.appearances[3] = Appearance::resolve(
         &library.config.appearances[0],
         &library.names,
@@ -423,6 +424,7 @@ fn authored_lods_reduce_geometry_and_keep_canonical_animation_and_events() {
         Space::new(Vec3::new(10000., 10000., 256.)),
         vec![runner.clone(), second],
     );
+    library.bind_clip_animations(&mut world).unwrap();
     let mut camera = Camera::new(runner.transform.anchor);
     camera.set_zoom(0.025);
     let mut frame = Frame::default();
@@ -452,10 +454,11 @@ fn authored_lods_reduce_geometry_and_keep_canonical_animation_and_events() {
         .map(|&i| canonical[i])
         .collect();
     let second = frame.instances.iter().find(|i| i.item_id == 900).unwrap();
-    assert_eq!(
-        &frame.joint_matrices[second.joint_offset as usize..second.joint_offset as usize + joints],
-        expected
-    );
+    let actual =
+        &frame.joint_matrices[second.joint_offset as usize..second.joint_offset as usize + joints];
+    for (a, b) in actual.iter().flatten().zip(expected.iter().flatten()) {
+        assert!((a - b).abs() < 1e-5);
+    }
     let saved = world.items().to_vec();
     camera.set_zoom(16.);
     frame

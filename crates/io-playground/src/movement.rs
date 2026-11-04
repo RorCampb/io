@@ -13,6 +13,29 @@ pub(crate) enum TraversalService {
     Athletics(io_traversal::Movement<athletics::Executor>),
 }
 impl TraversalService {
+    pub fn evade(&mut self, actor: u64, target: Vec3, seconds: f32, world: &dyn WorldView) -> bool {
+        match self {
+            Self::Surface(m) => m.actor(actor).is_some_and(|a| {
+                m.interrupt(
+                    a.ticket,
+                    io_traversal::navigation::Waypoint {
+                        position: target,
+                        action: locomotion::surface::Action::Walk,
+                    },
+                    seconds,
+                    world,
+                )
+                .is_ok()
+            }),
+            Self::Athletics(_) => false,
+        }
+    }
+    pub fn local_action_active(&self, actor: u64) -> bool {
+        match self {
+            Self::Surface(m) => m.local_action_active(actor),
+            Self::Athletics(m) => m.local_action_active(actor),
+        }
+    }
     pub fn new(
         domain: Domain,
         budget: usize,

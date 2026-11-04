@@ -2,7 +2,7 @@
 use crate::camera::Camera;
 use crate::model::ModelLibrary;
 use io_types::{AppearanceId, Vec3, VisualStateId};
-use io_world::{Playback, WorldView};
+use io_world::WorldView;
 use std::collections::HashMap;
 
 #[derive(Clone, Copy)]
@@ -10,6 +10,11 @@ struct LodChoice {
     appearance: AppearanceId,
     state: VisualStateId,
     index: usize,
+}
+struct PoseScratch {
+    local: io_types::pose::PoseBuffer,
+    globals: Vec<[f32; 16]>,
+    palette: Vec<[f32; 16]>,
 }
 
 #[repr(C)]
@@ -23,6 +28,8 @@ pub struct Instance {
 }
 #[derive(Default)]
 pub struct Frame {
+    active_ids: std::collections::HashSet<u64>,
+    poses: HashMap<io_types::pose::SkeletonId, PoseScratch>,
     pub instances: Vec<Instance>,
     pub grid: Vec<Vec3>,
     pub guide_ends: [usize; 3],
@@ -53,6 +60,12 @@ impl Frame {
         self.grid.clear();
         self.guide_ends = [0; 3];
         self.next_lod_choices.clear();
+        self.active_ids.clear();
+        self.active_ids.extend(
+            active
+                .iter()
+                .filter_map(|&i| world.items().get(i).map(|item| item.id)),
+        );
         let view = camera.view();
         self.clip_from_world = view.matrix();
         let candidates = world.query(camera.target(), view.radius);
@@ -124,62 +137,75 @@ impl Frame {
                     let model = library
                         .mesh(appearance.base_mesh)
                         .ok_or("unresolved animation source")?;
-                    let palette = if let Some(animation) = &item.animation {
-                        let duration = f64::from(
-                            model
-                                .clips()
-                                .get(animation.clip())
-                                .ok_or("unresolved animation clip")?
-                                .duration(),
-                        );
-                        let time = animation.sample_time(blend, duration);
-                        let current = io_assets::PoseSample {
-                            clip: animation.clip(),
-                            time,
-                            looping: matches!(animation.playback(), Playback::Loop),
-                            root_motion: animation.root_motion(),
-                        };
-                        let source = animation
-                            .fade(blend)
-                            .map(|(f, weight)| {
-                                let duration = f64::from(
-                                    model
-                                        .clips()
-                                        .get(f.clip)
-                                        .ok_or("unresolved outgoing animation clip")?
-                                        .duration(),
-                                );
-                                let time = if f.looping {
-                                    f.time.rem_euclid(duration.max(f64::EPSILON))
-                                } else {
-                                    f.time.min(duration)
-                                } as f32;
-                                Ok::<_, String>((
-                                    io_assets::PoseSample {
-                                        clip: f.clip,
-                                        time,
-                                        looping: f.looping,
-                                        root_motion: f.root_motion,
-                                    },
-                                    weight,
-                                ))
-                            })
-                            .transpose()?;
-                        model.palette_blend(current, source)
-                    } else {
-                        model.palette(None, 0.)
+                    let skeleton = model.skeleton().map_err(|e| e.to_string())?;
+                    let scratch = self
+                        .poses
+                        .entry(skeleton.id())
+                        .or_insert_with(|| PoseScratch {
+                            local: io_types::pose::PoseBuffer::new(skeleton),
+                            globals: Vec::new(),
+                            palette: Vec::new(),
+                        });
+                    let pose = match world.pose(item.id) {
+                        Some(publication) => {
+                            if publication.appearance() != Some(renderable.appearance_id) {
+                                return Err("pose appearance binding mismatch".into());
+                            }
+                            publication
+                                .sample_into(blend, &mut scratch.local)
+                                .map_err(|e| e.to_string())?
+                        }
+                        None => {
+                            // An unbound skeleton has its authored rest pose, not an implicit animator.
+                            scratch.local.reset_rest();
+                            scratch.local.finish(0.).map_err(|e| e.to_string())?
+                        }
                     };
+                    model
+                        .skin_pose(pose, &mut scratch.globals, &mut scratch.palette)
+                        .map_err(|e| e.to_string())?;
+                    let palette = &scratch.palette;
                     if variant.mesh_id == appearance.base_mesh {
-                        self.joint_matrices.extend(palette);
+                        self.joint_matrices.extend_from_slice(palette);
                     } else {
                         self.joint_matrices
                             .extend(variant.joint_mapping.iter().map(|&i| palette[i]));
                     }
                 }
+                let transform = if let Some(binding) = &item.joint_attachment {
+                    let publication = world
+                        .pose(binding.parent)
+                        .ok_or("attachment parent pose missing")?;
+                    let parent_blend = if self.active_ids.contains(&binding.parent) {
+                        alpha.clamp(0., 1.)
+                    } else {
+                        1.
+                    };
+                    let scratch =
+                        self.poses
+                            .entry(binding.skeleton)
+                            .or_insert_with(|| PoseScratch {
+                                local: io_types::pose::PoseBuffer::new(
+                                    publication.skeleton().clone(),
+                                ),
+                                globals: Vec::new(),
+                                palette: Vec::new(),
+                            });
+                    io_world::attachment_matrix(
+                        world,
+                        binding,
+                        parent_blend,
+                        &mut scratch.local,
+                        &mut scratch.globals,
+                    )
+                    .map_err(|e| e.to_string())?
+                } else {
+                    item.render_transform(blend)
+                };
                 self.instances.push(Instance {
                     item_id: item.id,
                     model_id: variant.mesh_id,
-                    transform: item.render_transform(blend),
+                    transform,
                     color: renderable.color(item.simulated_ticks),
                     joint_offset,
                 });

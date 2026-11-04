@@ -3,6 +3,7 @@ mod activity;
 mod broad_phase;
 mod collision;
 mod diagnostics;
+pub mod parts;
 mod solver;
 mod tgs;
 mod warm_start;
@@ -303,17 +304,7 @@ impl Body {
         } else {
             0.
         };
-        let inverse_inertia = match collider.shape {
-            ColliderShape::Sphere { radius } => {
-                let i = 2.5 * inverse_mass / (radius * radius);
-                Vec3::new(i, i, i)
-            }
-            ColliderShape::Box { half_extents: h } => Vec3::new(
-                3. * inverse_mass / (h.y * h.y + h.z * h.z),
-                3. * inverse_mass / (h.x * h.x + h.z * h.z),
-                3. * inverse_mass / (h.x * h.x + h.y * h.y),
-            ),
-        };
+        let inverse_inertia = inverse_shape_inertia(collider.shape, inverse_mass);
         Self {
             item: index,
             id: item.id,
@@ -372,6 +363,20 @@ impl Body {
             min: self.center - ext,
             max: self.center + ext,
         }
+    }
+}
+
+fn inverse_shape_inertia(shape: ColliderShape, inverse_mass: f32) -> Vec3 {
+    match shape {
+        ColliderShape::Sphere { radius } => {
+            let i = 2.5 * inverse_mass / (radius * radius);
+            Vec3::new(i, i, i)
+        }
+        ColliderShape::Box { half_extents: h } => Vec3::new(
+            3. * inverse_mass / (h.y * h.y + h.z * h.z),
+            3. * inverse_mass / (h.x * h.x + h.z * h.z),
+            3. * inverse_mass / (h.x * h.x + h.y * h.y),
+        ),
     }
 }
 

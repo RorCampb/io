@@ -192,5 +192,17 @@ fn actual_blender_package_preserves_scene_state_and_animation() {
     let active: Vec<_> = (0..a.items().len()).collect();
     a.simulate(&active, 0.2);
     b.simulate(&active, 0.2);
-    assert_eq!(a.items(), b.items());
+    assert_eq!(a.items().len(), b.items().len());
+    for (left, right) in a.items().iter().zip(b.items()) {
+        let mut right = right.clone();
+        if let Some(pose) = a.pose(left.id) {
+            let packaged_pose = b.pose(left.id).unwrap();
+            assert_eq!(pose.skeleton().nodes(), packaged_pose.skeleton().nodes());
+            assert_eq!(pose.current(), packaged_pose.current());
+            // Registry-local handles differ across independent imports; definitions/state must not.
+            right.renderable.as_mut().unwrap().skeleton =
+                left.renderable.as_ref().unwrap().skeleton;
+        }
+        assert_eq!(left, &right);
+    }
 }

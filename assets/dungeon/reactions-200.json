@@ -1,0 +1,6535 @@
+{
+  "version": 1,
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "dimensions": [
+    77,
+    47,
+    30
+  ],
+  "simulation": {
+    "tick_hz": 144
+  },
+  "camera": {
+    "target": [
+      38.5,
+      23.5,
+      1.3
+    ],
+    "zoom": 0.3283582089552239,
+    "render_distance": 96.53757247260981
+  },
+  "assets": [
+    {
+      "name": "stone",
+      "builtin": "box"
+    }
+  ],
+  "packages": [
+    {
+      "namespace": "mixamo",
+      "file": "../action-adventure/package.json"
+    }
+  ],
+  "items": [
+    {
+      "name": "arena",
+      "asset": "stone",
+      "position": [
+        5,
+        5,
+        -0.35
+      ],
+      "scale": [
+        67,
+        37,
+        0.35
+      ],
+      "tint": [
+        0.19,
+        0.23,
+        0.25
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            33.5,
+            18.5,
+            0.175
+          ]
+        },
+        "offset": [
+          33.5,
+          18.5,
+          0.175
+        ]
+      }
+    },
+    {
+      "name": "subject-000",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-001",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-002",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-003",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-004",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-005",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-006",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-007",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-008",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-009",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-010",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-011",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-012",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-013",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-014",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-015",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-016",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-017",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-018",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-019",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        10,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    },
+    {
+      "name": "subject-020",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-021",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-022",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-023",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-024",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-025",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-026",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-027",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-028",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-029",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-030",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-031",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-032",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-033",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-034",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-035",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-036",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-037",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-038",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-039",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        13,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    },
+    {
+      "name": "subject-040",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-041",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-042",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-043",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-044",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-045",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-046",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-047",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-048",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-049",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-050",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-051",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-052",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-053",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-054",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-055",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-056",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-057",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-058",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-059",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        16,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    },
+    {
+      "name": "subject-060",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-061",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-062",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-063",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-064",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-065",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-066",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-067",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-068",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-069",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-070",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-071",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-072",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-073",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-074",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-075",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-076",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-077",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-078",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-079",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        19,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    },
+    {
+      "name": "subject-080",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-081",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-082",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-083",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-084",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-085",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-086",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-087",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-088",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-089",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-090",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-091",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-092",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-093",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-094",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-095",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-096",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-097",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-098",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-099",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        22,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    },
+    {
+      "name": "subject-100",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-101",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-102",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-103",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-104",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-105",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-106",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-107",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-108",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-109",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-110",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-111",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-112",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-113",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-114",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-115",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-116",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-117",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-118",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-119",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        25,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    },
+    {
+      "name": "subject-120",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-121",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-122",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-123",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-124",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-125",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-126",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-127",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-128",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-129",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-130",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-131",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-132",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-133",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-134",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-135",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-136",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-137",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-138",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-139",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        28,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    },
+    {
+      "name": "subject-140",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-141",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-142",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-143",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-144",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-145",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-146",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-147",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-148",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-149",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-150",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-151",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-152",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-153",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-154",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-155",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-156",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-157",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-158",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-159",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        31,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    },
+    {
+      "name": "subject-160",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-161",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-162",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-163",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-164",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-165",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-166",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-167",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-168",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-169",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-170",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-171",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-172",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-173",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-174",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-175",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-176",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-177",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-178",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-179",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    },
+    {
+      "name": "subject-180",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        10,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.25,
+        0.65,
+        0.95
+      ]
+    },
+    {
+      "name": "subject-181",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        13,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.2868421052631579,
+        0.6342105263157894,
+        0.9131578947368421
+      ]
+    },
+    {
+      "name": "subject-182",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        16,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3236842105263158,
+        0.618421052631579,
+        0.8763157894736842
+      ]
+    },
+    {
+      "name": "subject-183",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        19,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3605263157894737,
+        0.6026315789473684,
+        0.8394736842105263
+      ]
+    },
+    {
+      "name": "subject-184",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        22,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.3973684210526316,
+        0.5868421052631579,
+        0.8026315789473684
+      ]
+    },
+    {
+      "name": "subject-185",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        25,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.4342105263157895,
+        0.5710526315789474,
+        0.7657894736842105
+      ]
+    },
+    {
+      "name": "subject-186",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        28,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.47105263157894733,
+        0.5552631578947369,
+        0.7289473684210526
+      ]
+    },
+    {
+      "name": "subject-187",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        31,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5078947368421052,
+        0.5394736842105263,
+        0.6921052631578948
+      ]
+    },
+    {
+      "name": "subject-188",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        34,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.5447368421052632,
+        0.5236842105263159,
+        0.6552631578947368
+      ]
+    },
+    {
+      "name": "subject-189",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        37,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.581578947368421,
+        0.5078947368421053,
+        0.618421052631579
+      ]
+    },
+    {
+      "name": "subject-190",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        40,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.618421052631579,
+        0.49210526315789477,
+        0.581578947368421
+      ]
+    },
+    {
+      "name": "subject-191",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        43,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6552631578947368,
+        0.47631578947368425,
+        0.5447368421052632
+      ]
+    },
+    {
+      "name": "subject-192",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        46,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.6921052631578947,
+        0.46052631578947373,
+        0.5078947368421053
+      ]
+    },
+    {
+      "name": "subject-193",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        49,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7289473684210526,
+        0.4447368421052632,
+        0.47105263157894733
+      ]
+    },
+    {
+      "name": "subject-194",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        52,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7657894736842105,
+        0.42894736842105263,
+        0.4342105263157895
+      ]
+    },
+    {
+      "name": "subject-195",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        55,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8026315789473684,
+        0.41315789473684217,
+        0.3973684210526316
+      ]
+    },
+    {
+      "name": "subject-196",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        58,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8394736842105263,
+        0.39736842105263165,
+        0.3605263157894737
+      ]
+    },
+    {
+      "name": "subject-197",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        61,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8763157894736842,
+        0.3815789473684211,
+        0.3236842105263158
+      ]
+    },
+    {
+      "name": "subject-198",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        64,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.9131578947368421,
+        0.36578947368421055,
+        0.2868421052631579
+      ]
+    },
+    {
+      "name": "subject-199",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        67,
+        37,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.95,
+        0.35000000000000003,
+        0.25
+      ]
+    }
+  ],
+  "physical_reactions": {
+    "members": [
+      {
+        "item": "subject-000",
+        "impulse": [
+          0.3,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.0
+      },
+      {
+        "item": "subject-001",
+        "impulse": [
+          0.6,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.02
+      },
+      {
+        "item": "subject-002",
+        "impulse": [
+          0.9,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.04
+      },
+      {
+        "item": "subject-003",
+        "impulse": [
+          1.2,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.06
+      },
+      {
+        "item": "subject-004",
+        "impulse": [
+          1.5,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.08
+      },
+      {
+        "item": "subject-005",
+        "impulse": [
+          1.8,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.1
+      },
+      {
+        "item": "subject-006",
+        "impulse": [
+          2.1,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.12
+      },
+      {
+        "item": "subject-007",
+        "impulse": [
+          2.4,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.14
+      },
+      {
+        "item": "subject-008",
+        "impulse": [
+          2.7,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.16
+      },
+      {
+        "item": "subject-009",
+        "impulse": [
+          3.0,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.18
+      },
+      {
+        "item": "subject-010",
+        "impulse": [
+          3.3,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.2
+      },
+      {
+        "item": "subject-011",
+        "impulse": [
+          3.6,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.22
+      },
+      {
+        "item": "subject-012",
+        "impulse": [
+          3.9,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.24
+      },
+      {
+        "item": "subject-013",
+        "impulse": [
+          4.2,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.26
+      },
+      {
+        "item": "subject-014",
+        "impulse": [
+          4.5,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.28
+      },
+      {
+        "item": "subject-015",
+        "impulse": [
+          4.8,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.3
+      },
+      {
+        "item": "subject-016",
+        "impulse": [
+          5.1,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.32
+      },
+      {
+        "item": "subject-017",
+        "impulse": [
+          5.4,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.34
+      },
+      {
+        "item": "subject-018",
+        "impulse": [
+          5.7,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.36
+      },
+      {
+        "item": "subject-019",
+        "impulse": [
+          6.0,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.38
+      },
+      {
+        "item": "subject-020",
+        "impulse": [
+          0.242705,
+          0.176336,
+          0
+        ],
+        "phase_seconds": 0.18
+      },
+      {
+        "item": "subject-021",
+        "impulse": [
+          0.48541,
+          0.352671,
+          0
+        ],
+        "phase_seconds": 0.2
+      },
+      {
+        "item": "subject-022",
+        "impulse": [
+          0.728115,
+          0.529007,
+          0
+        ],
+        "phase_seconds": 0.22
+      },
+      {
+        "item": "subject-023",
+        "impulse": [
+          0.97082,
+          0.705342,
+          0
+        ],
+        "phase_seconds": 0.24
+      },
+      {
+        "item": "subject-024",
+        "impulse": [
+          1.213525,
+          0.881678,
+          0
+        ],
+        "phase_seconds": 0.26
+      },
+      {
+        "item": "subject-025",
+        "impulse": [
+          1.456231,
+          1.058013,
+          0
+        ],
+        "phase_seconds": 0.28
+      },
+      {
+        "item": "subject-026",
+        "impulse": [
+          1.698936,
+          1.234349,
+          0
+        ],
+        "phase_seconds": 0.3
+      },
+      {
+        "item": "subject-027",
+        "impulse": [
+          1.941641,
+          1.410685,
+          0
+        ],
+        "phase_seconds": 0.32
+      },
+      {
+        "item": "subject-028",
+        "impulse": [
+          2.184346,
+          1.58702,
+          0
+        ],
+        "phase_seconds": 0.34
+      },
+      {
+        "item": "subject-029",
+        "impulse": [
+          2.427051,
+          1.763356,
+          0
+        ],
+        "phase_seconds": 0.36
+      },
+      {
+        "item": "subject-030",
+        "impulse": [
+          2.669756,
+          1.939691,
+          0
+        ],
+        "phase_seconds": 0.38
+      },
+      {
+        "item": "subject-031",
+        "impulse": [
+          2.912461,
+          2.116027,
+          0
+        ],
+        "phase_seconds": 0.4
+      },
+      {
+        "item": "subject-032",
+        "impulse": [
+          3.155166,
+          2.292362,
+          0
+        ],
+        "phase_seconds": 0.42
+      },
+      {
+        "item": "subject-033",
+        "impulse": [
+          3.397871,
+          2.468698,
+          0
+        ],
+        "phase_seconds": 0.44
+      },
+      {
+        "item": "subject-034",
+        "impulse": [
+          3.640576,
+          2.645034,
+          0
+        ],
+        "phase_seconds": 0.46
+      },
+      {
+        "item": "subject-035",
+        "impulse": [
+          3.883282,
+          2.821369,
+          0
+        ],
+        "phase_seconds": 0.48
+      },
+      {
+        "item": "subject-036",
+        "impulse": [
+          4.125987,
+          2.997705,
+          0
+        ],
+        "phase_seconds": 0.5
+      },
+      {
+        "item": "subject-037",
+        "impulse": [
+          4.368692,
+          3.17404,
+          0
+        ],
+        "phase_seconds": 0.52
+      },
+      {
+        "item": "subject-038",
+        "impulse": [
+          4.611397,
+          3.350376,
+          0
+        ],
+        "phase_seconds": 0.54
+      },
+      {
+        "item": "subject-039",
+        "impulse": [
+          4.854102,
+          3.526712,
+          0
+        ],
+        "phase_seconds": 0.56
+      },
+      {
+        "item": "subject-040",
+        "impulse": [
+          0.092705,
+          0.285317,
+          0
+        ],
+        "phase_seconds": 0.36
+      },
+      {
+        "item": "subject-041",
+        "impulse": [
+          0.18541,
+          0.570634,
+          0
+        ],
+        "phase_seconds": 0.38
+      },
+      {
+        "item": "subject-042",
+        "impulse": [
+          0.278115,
+          0.855951,
+          0
+        ],
+        "phase_seconds": 0.4
+      },
+      {
+        "item": "subject-043",
+        "impulse": [
+          0.37082,
+          1.141268,
+          0
+        ],
+        "phase_seconds": 0.42
+      },
+      {
+        "item": "subject-044",
+        "impulse": [
+          0.463525,
+          1.426585,
+          0
+        ],
+        "phase_seconds": 0.44
+      },
+      {
+        "item": "subject-045",
+        "impulse": [
+          0.556231,
+          1.711902,
+          0
+        ],
+        "phase_seconds": 0.46
+      },
+      {
+        "item": "subject-046",
+        "impulse": [
+          0.648936,
+          1.997219,
+          0
+        ],
+        "phase_seconds": 0.48
+      },
+      {
+        "item": "subject-047",
+        "impulse": [
+          0.741641,
+          2.282536,
+          0
+        ],
+        "phase_seconds": 0.5
+      },
+      {
+        "item": "subject-048",
+        "impulse": [
+          0.834346,
+          2.567853,
+          0
+        ],
+        "phase_seconds": 0.52
+      },
+      {
+        "item": "subject-049",
+        "impulse": [
+          0.927051,
+          2.85317,
+          0
+        ],
+        "phase_seconds": 0.54
+      },
+      {
+        "item": "subject-050",
+        "impulse": [
+          1.019756,
+          3.138487,
+          0
+        ],
+        "phase_seconds": 0.56
+      },
+      {
+        "item": "subject-051",
+        "impulse": [
+          1.112461,
+          3.423803,
+          0
+        ],
+        "phase_seconds": 0.58
+      },
+      {
+        "item": "subject-052",
+        "impulse": [
+          1.205166,
+          3.70912,
+          0
+        ],
+        "phase_seconds": 0.6
+      },
+      {
+        "item": "subject-053",
+        "impulse": [
+          1.297871,
+          3.994437,
+          0
+        ],
+        "phase_seconds": 0.62
+      },
+      {
+        "item": "subject-054",
+        "impulse": [
+          1.390576,
+          4.279754,
+          0
+        ],
+        "phase_seconds": 0.64
+      },
+      {
+        "item": "subject-055",
+        "impulse": [
+          1.483282,
+          4.565071,
+          0
+        ],
+        "phase_seconds": 0.66
+      },
+      {
+        "item": "subject-056",
+        "impulse": [
+          1.575987,
+          4.850388,
+          0
+        ],
+        "phase_seconds": 0.68
+      },
+      {
+        "item": "subject-057",
+        "impulse": [
+          1.668692,
+          5.135705,
+          0
+        ],
+        "phase_seconds": 0.7
+      },
+      {
+        "item": "subject-058",
+        "impulse": [
+          1.761397,
+          5.421022,
+          0
+        ],
+        "phase_seconds": 0.72
+      },
+      {
+        "item": "subject-059",
+        "impulse": [
+          1.854102,
+          5.706339,
+          0
+        ],
+        "phase_seconds": 0.74
+      },
+      {
+        "item": "subject-060",
+        "impulse": [
+          -0.092705,
+          0.285317,
+          0
+        ],
+        "phase_seconds": 0.54
+      },
+      {
+        "item": "subject-061",
+        "impulse": [
+          -0.18541,
+          0.570634,
+          0
+        ],
+        "phase_seconds": 0.56
+      },
+      {
+        "item": "subject-062",
+        "impulse": [
+          -0.278115,
+          0.855951,
+          0
+        ],
+        "phase_seconds": 0.58
+      },
+      {
+        "item": "subject-063",
+        "impulse": [
+          -0.37082,
+          1.141268,
+          0
+        ],
+        "phase_seconds": 0.6
+      },
+      {
+        "item": "subject-064",
+        "impulse": [
+          -0.463525,
+          1.426585,
+          0
+        ],
+        "phase_seconds": 0.62
+      },
+      {
+        "item": "subject-065",
+        "impulse": [
+          -0.556231,
+          1.711902,
+          0
+        ],
+        "phase_seconds": 0.64
+      },
+      {
+        "item": "subject-066",
+        "impulse": [
+          -0.648936,
+          1.997219,
+          0
+        ],
+        "phase_seconds": 0.66
+      },
+      {
+        "item": "subject-067",
+        "impulse": [
+          -0.741641,
+          2.282536,
+          0
+        ],
+        "phase_seconds": 0.68
+      },
+      {
+        "item": "subject-068",
+        "impulse": [
+          -0.834346,
+          2.567853,
+          0
+        ],
+        "phase_seconds": 0.7
+      },
+      {
+        "item": "subject-069",
+        "impulse": [
+          -0.927051,
+          2.85317,
+          0
+        ],
+        "phase_seconds": 0.72
+      },
+      {
+        "item": "subject-070",
+        "impulse": [
+          -1.019756,
+          3.138487,
+          0
+        ],
+        "phase_seconds": 0.74
+      },
+      {
+        "item": "subject-071",
+        "impulse": [
+          -1.112461,
+          3.423803,
+          0
+        ],
+        "phase_seconds": 0.76
+      },
+      {
+        "item": "subject-072",
+        "impulse": [
+          -1.205166,
+          3.70912,
+          0
+        ],
+        "phase_seconds": 0.78
+      },
+      {
+        "item": "subject-073",
+        "impulse": [
+          -1.297871,
+          3.994437,
+          0
+        ],
+        "phase_seconds": 0.8
+      },
+      {
+        "item": "subject-074",
+        "impulse": [
+          -1.390576,
+          4.279754,
+          0
+        ],
+        "phase_seconds": 0.82
+      },
+      {
+        "item": "subject-075",
+        "impulse": [
+          -1.483282,
+          4.565071,
+          0
+        ],
+        "phase_seconds": 0.84
+      },
+      {
+        "item": "subject-076",
+        "impulse": [
+          -1.575987,
+          4.850388,
+          0
+        ],
+        "phase_seconds": 0.86
+      },
+      {
+        "item": "subject-077",
+        "impulse": [
+          -1.668692,
+          5.135705,
+          0
+        ],
+        "phase_seconds": 0.88
+      },
+      {
+        "item": "subject-078",
+        "impulse": [
+          -1.761397,
+          5.421022,
+          0
+        ],
+        "phase_seconds": 0.9
+      },
+      {
+        "item": "subject-079",
+        "impulse": [
+          -1.854102,
+          5.706339,
+          0
+        ],
+        "phase_seconds": 0.92
+      },
+      {
+        "item": "subject-080",
+        "impulse": [
+          -0.242705,
+          0.176336,
+          0
+        ],
+        "phase_seconds": 0.72
+      },
+      {
+        "item": "subject-081",
+        "impulse": [
+          -0.48541,
+          0.352671,
+          0
+        ],
+        "phase_seconds": 0.74
+      },
+      {
+        "item": "subject-082",
+        "impulse": [
+          -0.728115,
+          0.529007,
+          0
+        ],
+        "phase_seconds": 0.76
+      },
+      {
+        "item": "subject-083",
+        "impulse": [
+          -0.97082,
+          0.705342,
+          0
+        ],
+        "phase_seconds": 0.78
+      },
+      {
+        "item": "subject-084",
+        "impulse": [
+          -1.213525,
+          0.881678,
+          0
+        ],
+        "phase_seconds": 0.8
+      },
+      {
+        "item": "subject-085",
+        "impulse": [
+          -1.456231,
+          1.058013,
+          0
+        ],
+        "phase_seconds": 0.82
+      },
+      {
+        "item": "subject-086",
+        "impulse": [
+          -1.698936,
+          1.234349,
+          0
+        ],
+        "phase_seconds": 0.84
+      },
+      {
+        "item": "subject-087",
+        "impulse": [
+          -1.941641,
+          1.410685,
+          0
+        ],
+        "phase_seconds": 0.86
+      },
+      {
+        "item": "subject-088",
+        "impulse": [
+          -2.184346,
+          1.58702,
+          0
+        ],
+        "phase_seconds": 0.88
+      },
+      {
+        "item": "subject-089",
+        "impulse": [
+          -2.427051,
+          1.763356,
+          0
+        ],
+        "phase_seconds": 0.9
+      },
+      {
+        "item": "subject-090",
+        "impulse": [
+          -2.669756,
+          1.939691,
+          0
+        ],
+        "phase_seconds": 0.92
+      },
+      {
+        "item": "subject-091",
+        "impulse": [
+          -2.912461,
+          2.116027,
+          0
+        ],
+        "phase_seconds": 0.94
+      },
+      {
+        "item": "subject-092",
+        "impulse": [
+          -3.155166,
+          2.292362,
+          0
+        ],
+        "phase_seconds": 0.96
+      },
+      {
+        "item": "subject-093",
+        "impulse": [
+          -3.397871,
+          2.468698,
+          0
+        ],
+        "phase_seconds": 0.98
+      },
+      {
+        "item": "subject-094",
+        "impulse": [
+          -3.640576,
+          2.645034,
+          0
+        ],
+        "phase_seconds": 1.0
+      },
+      {
+        "item": "subject-095",
+        "impulse": [
+          -3.883282,
+          2.821369,
+          0
+        ],
+        "phase_seconds": 1.02
+      },
+      {
+        "item": "subject-096",
+        "impulse": [
+          -4.125987,
+          2.997705,
+          0
+        ],
+        "phase_seconds": 1.04
+      },
+      {
+        "item": "subject-097",
+        "impulse": [
+          -4.368692,
+          3.17404,
+          0
+        ],
+        "phase_seconds": 1.06
+      },
+      {
+        "item": "subject-098",
+        "impulse": [
+          -4.611397,
+          3.350376,
+          0
+        ],
+        "phase_seconds": 1.08
+      },
+      {
+        "item": "subject-099",
+        "impulse": [
+          -4.854102,
+          3.526712,
+          0
+        ],
+        "phase_seconds": 1.1
+      },
+      {
+        "item": "subject-100",
+        "impulse": [
+          -0.3,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.9
+      },
+      {
+        "item": "subject-101",
+        "impulse": [
+          -0.6,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.92
+      },
+      {
+        "item": "subject-102",
+        "impulse": [
+          -0.9,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.94
+      },
+      {
+        "item": "subject-103",
+        "impulse": [
+          -1.2,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.96
+      },
+      {
+        "item": "subject-104",
+        "impulse": [
+          -1.5,
+          0.0,
+          0
+        ],
+        "phase_seconds": 0.98
+      },
+      {
+        "item": "subject-105",
+        "impulse": [
+          -1.8,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.0
+      },
+      {
+        "item": "subject-106",
+        "impulse": [
+          -2.1,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.02
+      },
+      {
+        "item": "subject-107",
+        "impulse": [
+          -2.4,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.04
+      },
+      {
+        "item": "subject-108",
+        "impulse": [
+          -2.7,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.06
+      },
+      {
+        "item": "subject-109",
+        "impulse": [
+          -3.0,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.08
+      },
+      {
+        "item": "subject-110",
+        "impulse": [
+          -3.3,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.1
+      },
+      {
+        "item": "subject-111",
+        "impulse": [
+          -3.6,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.12
+      },
+      {
+        "item": "subject-112",
+        "impulse": [
+          -3.9,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.14
+      },
+      {
+        "item": "subject-113",
+        "impulse": [
+          -4.2,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.16
+      },
+      {
+        "item": "subject-114",
+        "impulse": [
+          -4.5,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.18
+      },
+      {
+        "item": "subject-115",
+        "impulse": [
+          -4.8,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.2
+      },
+      {
+        "item": "subject-116",
+        "impulse": [
+          -5.1,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.22
+      },
+      {
+        "item": "subject-117",
+        "impulse": [
+          -5.4,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.24
+      },
+      {
+        "item": "subject-118",
+        "impulse": [
+          -5.7,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.26
+      },
+      {
+        "item": "subject-119",
+        "impulse": [
+          -6.0,
+          0.0,
+          0
+        ],
+        "phase_seconds": 1.28
+      },
+      {
+        "item": "subject-120",
+        "impulse": [
+          -0.242705,
+          -0.176336,
+          0
+        ],
+        "phase_seconds": 1.08
+      },
+      {
+        "item": "subject-121",
+        "impulse": [
+          -0.48541,
+          -0.352671,
+          0
+        ],
+        "phase_seconds": 1.1
+      },
+      {
+        "item": "subject-122",
+        "impulse": [
+          -0.728115,
+          -0.529007,
+          0
+        ],
+        "phase_seconds": 1.12
+      },
+      {
+        "item": "subject-123",
+        "impulse": [
+          -0.97082,
+          -0.705342,
+          0
+        ],
+        "phase_seconds": 1.14
+      },
+      {
+        "item": "subject-124",
+        "impulse": [
+          -1.213525,
+          -0.881678,
+          0
+        ],
+        "phase_seconds": 1.16
+      },
+      {
+        "item": "subject-125",
+        "impulse": [
+          -1.456231,
+          -1.058013,
+          0
+        ],
+        "phase_seconds": 1.18
+      },
+      {
+        "item": "subject-126",
+        "impulse": [
+          -1.698936,
+          -1.234349,
+          0
+        ],
+        "phase_seconds": 1.2
+      },
+      {
+        "item": "subject-127",
+        "impulse": [
+          -1.941641,
+          -1.410685,
+          0
+        ],
+        "phase_seconds": 1.22
+      },
+      {
+        "item": "subject-128",
+        "impulse": [
+          -2.184346,
+          -1.58702,
+          0
+        ],
+        "phase_seconds": 1.24
+      },
+      {
+        "item": "subject-129",
+        "impulse": [
+          -2.427051,
+          -1.763356,
+          0
+        ],
+        "phase_seconds": 1.26
+      },
+      {
+        "item": "subject-130",
+        "impulse": [
+          -2.669756,
+          -1.939691,
+          0
+        ],
+        "phase_seconds": 1.28
+      },
+      {
+        "item": "subject-131",
+        "impulse": [
+          -2.912461,
+          -2.116027,
+          0
+        ],
+        "phase_seconds": 1.3
+      },
+      {
+        "item": "subject-132",
+        "impulse": [
+          -3.155166,
+          -2.292362,
+          0
+        ],
+        "phase_seconds": 1.32
+      },
+      {
+        "item": "subject-133",
+        "impulse": [
+          -3.397871,
+          -2.468698,
+          0
+        ],
+        "phase_seconds": 1.34
+      },
+      {
+        "item": "subject-134",
+        "impulse": [
+          -3.640576,
+          -2.645034,
+          0
+        ],
+        "phase_seconds": 1.36
+      },
+      {
+        "item": "subject-135",
+        "impulse": [
+          -3.883282,
+          -2.821369,
+          0
+        ],
+        "phase_seconds": 1.38
+      },
+      {
+        "item": "subject-136",
+        "impulse": [
+          -4.125987,
+          -2.997705,
+          0
+        ],
+        "phase_seconds": 1.4
+      },
+      {
+        "item": "subject-137",
+        "impulse": [
+          -4.368692,
+          -3.17404,
+          0
+        ],
+        "phase_seconds": 1.42
+      },
+      {
+        "item": "subject-138",
+        "impulse": [
+          -4.611397,
+          -3.350376,
+          0
+        ],
+        "phase_seconds": 1.44
+      },
+      {
+        "item": "subject-139",
+        "impulse": [
+          -4.854102,
+          -3.526712,
+          0
+        ],
+        "phase_seconds": 1.46
+      },
+      {
+        "item": "subject-140",
+        "impulse": [
+          -0.092705,
+          -0.285317,
+          0
+        ],
+        "phase_seconds": 1.26
+      },
+      {
+        "item": "subject-141",
+        "impulse": [
+          -0.18541,
+          -0.570634,
+          0
+        ],
+        "phase_seconds": 1.28
+      },
+      {
+        "item": "subject-142",
+        "impulse": [
+          -0.278115,
+          -0.855951,
+          0
+        ],
+        "phase_seconds": 1.3
+      },
+      {
+        "item": "subject-143",
+        "impulse": [
+          -0.37082,
+          -1.141268,
+          0
+        ],
+        "phase_seconds": 1.32
+      },
+      {
+        "item": "subject-144",
+        "impulse": [
+          -0.463525,
+          -1.426585,
+          0
+        ],
+        "phase_seconds": 1.34
+      },
+      {
+        "item": "subject-145",
+        "impulse": [
+          -0.556231,
+          -1.711902,
+          0
+        ],
+        "phase_seconds": 1.36
+      },
+      {
+        "item": "subject-146",
+        "impulse": [
+          -0.648936,
+          -1.997219,
+          0
+        ],
+        "phase_seconds": 1.38
+      },
+      {
+        "item": "subject-147",
+        "impulse": [
+          -0.741641,
+          -2.282536,
+          0
+        ],
+        "phase_seconds": 1.4
+      },
+      {
+        "item": "subject-148",
+        "impulse": [
+          -0.834346,
+          -2.567853,
+          0
+        ],
+        "phase_seconds": 1.42
+      },
+      {
+        "item": "subject-149",
+        "impulse": [
+          -0.927051,
+          -2.85317,
+          0
+        ],
+        "phase_seconds": 1.44
+      },
+      {
+        "item": "subject-150",
+        "impulse": [
+          -1.019756,
+          -3.138487,
+          0
+        ],
+        "phase_seconds": 1.46
+      },
+      {
+        "item": "subject-151",
+        "impulse": [
+          -1.112461,
+          -3.423803,
+          0
+        ],
+        "phase_seconds": 1.48
+      },
+      {
+        "item": "subject-152",
+        "impulse": [
+          -1.205166,
+          -3.70912,
+          0
+        ],
+        "phase_seconds": 1.5
+      },
+      {
+        "item": "subject-153",
+        "impulse": [
+          -1.297871,
+          -3.994437,
+          0
+        ],
+        "phase_seconds": 1.52
+      },
+      {
+        "item": "subject-154",
+        "impulse": [
+          -1.390576,
+          -4.279754,
+          0
+        ],
+        "phase_seconds": 1.54
+      },
+      {
+        "item": "subject-155",
+        "impulse": [
+          -1.483282,
+          -4.565071,
+          0
+        ],
+        "phase_seconds": 1.56
+      },
+      {
+        "item": "subject-156",
+        "impulse": [
+          -1.575987,
+          -4.850388,
+          0
+        ],
+        "phase_seconds": 1.58
+      },
+      {
+        "item": "subject-157",
+        "impulse": [
+          -1.668692,
+          -5.135705,
+          0
+        ],
+        "phase_seconds": 1.6
+      },
+      {
+        "item": "subject-158",
+        "impulse": [
+          -1.761397,
+          -5.421022,
+          0
+        ],
+        "phase_seconds": 1.62
+      },
+      {
+        "item": "subject-159",
+        "impulse": [
+          -1.854102,
+          -5.706339,
+          0
+        ],
+        "phase_seconds": 1.64
+      },
+      {
+        "item": "subject-160",
+        "impulse": [
+          0.092705,
+          -0.285317,
+          0
+        ],
+        "phase_seconds": 1.44
+      },
+      {
+        "item": "subject-161",
+        "impulse": [
+          0.18541,
+          -0.570634,
+          0
+        ],
+        "phase_seconds": 1.46
+      },
+      {
+        "item": "subject-162",
+        "impulse": [
+          0.278115,
+          -0.855951,
+          0
+        ],
+        "phase_seconds": 1.48
+      },
+      {
+        "item": "subject-163",
+        "impulse": [
+          0.37082,
+          -1.141268,
+          0
+        ],
+        "phase_seconds": 1.5
+      },
+      {
+        "item": "subject-164",
+        "impulse": [
+          0.463525,
+          -1.426585,
+          0
+        ],
+        "phase_seconds": 1.52
+      },
+      {
+        "item": "subject-165",
+        "impulse": [
+          0.556231,
+          -1.711902,
+          0
+        ],
+        "phase_seconds": 1.54
+      },
+      {
+        "item": "subject-166",
+        "impulse": [
+          0.648936,
+          -1.997219,
+          0
+        ],
+        "phase_seconds": 1.56
+      },
+      {
+        "item": "subject-167",
+        "impulse": [
+          0.741641,
+          -2.282536,
+          0
+        ],
+        "phase_seconds": 1.58
+      },
+      {
+        "item": "subject-168",
+        "impulse": [
+          0.834346,
+          -2.567853,
+          0
+        ],
+        "phase_seconds": 1.6
+      },
+      {
+        "item": "subject-169",
+        "impulse": [
+          0.927051,
+          -2.85317,
+          0
+        ],
+        "phase_seconds": 1.62
+      },
+      {
+        "item": "subject-170",
+        "impulse": [
+          1.019756,
+          -3.138487,
+          0
+        ],
+        "phase_seconds": 1.64
+      },
+      {
+        "item": "subject-171",
+        "impulse": [
+          1.112461,
+          -3.423803,
+          0
+        ],
+        "phase_seconds": 1.66
+      },
+      {
+        "item": "subject-172",
+        "impulse": [
+          1.205166,
+          -3.70912,
+          0
+        ],
+        "phase_seconds": 1.68
+      },
+      {
+        "item": "subject-173",
+        "impulse": [
+          1.297871,
+          -3.994437,
+          0
+        ],
+        "phase_seconds": 1.7
+      },
+      {
+        "item": "subject-174",
+        "impulse": [
+          1.390576,
+          -4.279754,
+          0
+        ],
+        "phase_seconds": 1.72
+      },
+      {
+        "item": "subject-175",
+        "impulse": [
+          1.483282,
+          -4.565071,
+          0
+        ],
+        "phase_seconds": 1.74
+      },
+      {
+        "item": "subject-176",
+        "impulse": [
+          1.575987,
+          -4.850388,
+          0
+        ],
+        "phase_seconds": 1.76
+      },
+      {
+        "item": "subject-177",
+        "impulse": [
+          1.668692,
+          -5.135705,
+          0
+        ],
+        "phase_seconds": 1.78
+      },
+      {
+        "item": "subject-178",
+        "impulse": [
+          1.761397,
+          -5.421022,
+          0
+        ],
+        "phase_seconds": 1.8
+      },
+      {
+        "item": "subject-179",
+        "impulse": [
+          1.854102,
+          -5.706339,
+          0
+        ],
+        "phase_seconds": 1.82
+      },
+      {
+        "item": "subject-180",
+        "impulse": [
+          0.242705,
+          -0.176336,
+          0
+        ],
+        "phase_seconds": 1.62
+      },
+      {
+        "item": "subject-181",
+        "impulse": [
+          0.48541,
+          -0.352671,
+          0
+        ],
+        "phase_seconds": 1.64
+      },
+      {
+        "item": "subject-182",
+        "impulse": [
+          0.728115,
+          -0.529007,
+          0
+        ],
+        "phase_seconds": 1.66
+      },
+      {
+        "item": "subject-183",
+        "impulse": [
+          0.97082,
+          -0.705342,
+          0
+        ],
+        "phase_seconds": 1.68
+      },
+      {
+        "item": "subject-184",
+        "impulse": [
+          1.213525,
+          -0.881678,
+          0
+        ],
+        "phase_seconds": 1.7
+      },
+      {
+        "item": "subject-185",
+        "impulse": [
+          1.456231,
+          -1.058013,
+          0
+        ],
+        "phase_seconds": 1.72
+      },
+      {
+        "item": "subject-186",
+        "impulse": [
+          1.698936,
+          -1.234349,
+          0
+        ],
+        "phase_seconds": 1.74
+      },
+      {
+        "item": "subject-187",
+        "impulse": [
+          1.941641,
+          -1.410685,
+          0
+        ],
+        "phase_seconds": 1.76
+      },
+      {
+        "item": "subject-188",
+        "impulse": [
+          2.184346,
+          -1.58702,
+          0
+        ],
+        "phase_seconds": 1.78
+      },
+      {
+        "item": "subject-189",
+        "impulse": [
+          2.427051,
+          -1.763356,
+          0
+        ],
+        "phase_seconds": 1.8
+      },
+      {
+        "item": "subject-190",
+        "impulse": [
+          2.669756,
+          -1.939691,
+          0
+        ],
+        "phase_seconds": 1.82
+      },
+      {
+        "item": "subject-191",
+        "impulse": [
+          2.912461,
+          -2.116027,
+          0
+        ],
+        "phase_seconds": 1.84
+      },
+      {
+        "item": "subject-192",
+        "impulse": [
+          3.155166,
+          -2.292362,
+          0
+        ],
+        "phase_seconds": 1.86
+      },
+      {
+        "item": "subject-193",
+        "impulse": [
+          3.397871,
+          -2.468698,
+          0
+        ],
+        "phase_seconds": 1.88
+      },
+      {
+        "item": "subject-194",
+        "impulse": [
+          3.640576,
+          -2.645034,
+          0
+        ],
+        "phase_seconds": 1.9
+      },
+      {
+        "item": "subject-195",
+        "impulse": [
+          3.883282,
+          -2.821369,
+          0
+        ],
+        "phase_seconds": 1.92
+      },
+      {
+        "item": "subject-196",
+        "impulse": [
+          4.125987,
+          -2.997705,
+          0
+        ],
+        "phase_seconds": 1.94
+      },
+      {
+        "item": "subject-197",
+        "impulse": [
+          4.368692,
+          -3.17404,
+          0
+        ],
+        "phase_seconds": 1.96
+      },
+      {
+        "item": "subject-198",
+        "impulse": [
+          4.611397,
+          -3.350376,
+          0
+        ],
+        "phase_seconds": 1.98
+      },
+      {
+        "item": "subject-199",
+        "impulse": [
+          4.854102,
+          -3.526712,
+          0
+        ],
+        "phase_seconds": 2.0
+      }
+    ]
+  },
+  "traversal": {
+    "walk_speed": 3.4,
+    "crouch_speed": 0.95,
+    "jump_speed": 4.5,
+    "gravity": 9.81,
+    "standing_height": 1.9,
+    "crouch_height": 1.15,
+    "turn_speed": 8,
+    "blend_seconds": 0.12,
+    "clips": {
+      "idle": {
+        "clip": "idle",
+        "speed": 1,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "walk": {
+        "clip": "running_in_place",
+        "speed": 0.85,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "crouch_idle": {
+        "clip": "crouched_sneaking_left",
+        "speed": 0,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "crouch_walk": {
+        "clip": "crouched_sneaking_left",
+        "speed": 0.9,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "jump": {
+        "clip": "jumping_up",
+        "speed": 1,
+        "looping": false,
+        "fixed_root_height": true
+      },
+      "fall": {
+        "clip": "falling_idle",
+        "speed": 1,
+        "looping": true,
+        "fixed_root_height": true
+      },
+      "land": {
+        "clip": "hard_landing",
+        "speed": 1,
+        "looping": false,
+        "fixed_root_height": false
+      }
+    },
+    "player": "subject-000"
+  }
+}

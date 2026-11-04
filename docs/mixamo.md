@@ -59,7 +59,11 @@ been generated for this relatively detailed model.
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 \
   --python tools/import_mixamo.py -- \
-  --source "/Users/rorycampbell/Downloads/Action Adventure Pack" --overwrite
+  --source "/Users/rorycampbell/Downloads/Action Adventure Pack" \
+  --extra-fbx "/Users/rorycampbell/Downloads/Body Block.fbx" "/Users/rorycampbell/Downloads/Punching.fbx" \
+  --match-namespaces --retarget body_block punching \
+  --clip-speed body_block=1.2 --clip-speed punching=1.2 \
+  --preview-clips body_block punching --overwrite
 cargo run --offline --bin io-validate -- package assets/action-adventure/package.json
 cargo run --offline --bin io-validate -- scene assets/action-adventure/preview.json
 ```
@@ -73,3 +77,55 @@ Rebuilding with `--overwrite` replaces generated outputs, including source.blend
 keep hand-edited Blender work at another path. The importer will reject textured
 or transparent character materials instead of silently discarding them. The engine
 package validator remains the final authority on supported exported material data.
+
+## Punch and Block Placeholders
+
+The package now includes `body_block` and `punching` (26 clips total). Preview both:
+
+```sh
+./build/release/io --scene assets/action-adventure/combat-preview.json
+```
+
+`--extra-fbx` adds files without modifying the downloaded source pack.
+`--match-namespaces` matches unique bone suffixes while still requiring the same
+hierarchy. Explicit `--retarget CLIP...` transfers rotations and root motion while
+preserving destination joint offsets and unit bone scale. This basic retarget does
+not provide foot locking or hand-contact correction. It is intended for these
+placeholder clips, not arbitrary skeletons with different topology.
+
+`--clip-speed CLIP=RATE` sets playback speed in generated scenes; the exported
+clips retain their authored timing. At 1.2x, block takes about 3.31 seconds and
+punch takes about 0.86 seconds. Gameplay plugins can set their own animation speed
+and attack/impact timing. This import does not bind attacks to damage or parries.
+
+## Weapon Lab Animation Package
+
+The weapon lab uses a separate `assets/weapon-animations` package so its added
+clips do not replace the original action-adventure pack. It contains retargeted
+`2hand_idle`, `stable_sword_inward_slash`, and `stable_sword_outward_slash` from
+the three FBXs in Downloads, plus the existing locomotion, punch and block clips.
+The three sword sources have a 60 fps timeline while the older source pack uses
+30 fps; the importer scales baked keyframe times to the export FPS so that both
+sets preserve their original duration. Gameplay controls the attack playback rate.
+
+To rebuild the generated package from the same local sources:
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 \
+  --python tools/import_mixamo.py -- \
+  --source "/Users/rorycampbell/Downloads/Action Adventure Pack" \
+  --output assets/weapon-animations \
+  --extra-fbx "/Users/rorycampbell/Downloads/Body Block.fbx" \
+    "/Users/rorycampbell/Downloads/Punching.fbx" \
+    "/Users/rorycampbell/Downloads/2hand Idle.fbx" \
+    "/Users/rorycampbell/Downloads/Stable Sword Inward Slash.fbx" \
+    "/Users/rorycampbell/Downloads/Stable Sword Outward Slash.fbx" \
+  --match-namespaces \
+  --retarget body_block punching 2hand_idle stable_sword_inward_slash stable_sword_outward_slash \
+  --preview-clips 2hand_idle stable_sword_inward_slash stable_sword_outward_slash \
+  --overwrite
+python3 tools/build_weapon_demo.py
+```
+
+`--overwrite` replaces generated outputs in `assets/weapon-animations`, including
+its Blender source. Keep any manual edits elsewhere before rebuilding.

@@ -152,6 +152,8 @@ pub enum ColorMode {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Renderable {
+    /// Canonical skeleton identity resolved by the asset registry, independent of LOD.
+    pub skeleton: Option<io_types::pose::SkeletonId>,
     pub appearance_id: AppearanceId,
     pub visual_state: VisualStateId,
     pub visual_state_count: u32,
@@ -163,6 +165,7 @@ pub struct Renderable {
 impl Default for Renderable {
     fn default() -> Self {
         Self {
+            skeleton: None,
             appearance_id: AppearanceId::default(),
             visual_state: VisualStateId::default(),
             visual_state_count: 1,

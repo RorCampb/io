@@ -1,4 +1,6 @@
 #![deny(unsafe_op_in_unsafe_fn)]
+#[cfg(test)]
+mod animation_tests;
 mod app;
 mod appearance;
 #[cfg(test)]
@@ -14,10 +16,13 @@ mod camera_rig;
 mod camera_slide;
 mod camera_steering;
 mod config;
+#[cfg(test)]
+mod combat_tests;
 mod contact_diagnostics_report;
 mod demo;
 mod editor;
 mod game;
+mod joint_guides;
 mod model;
 #[cfg(test)]
 mod package_tests;
@@ -25,6 +30,7 @@ mod physics_benchmark;
 mod physics_config;
 #[cfg(test)]
 mod portal_camera_tests;
+mod reaction_demo;
 #[cfg(test)]
 mod traversal_tests;
 #[cfg(test)]
@@ -67,6 +73,7 @@ pub fn validate_scene(path: &std::path::Path) -> Result<ValidationReport, String
 
 pub fn validate_package(path: &std::path::Path) -> Result<ValidationReport, String> {
     let config = config::SceneConfig {
+        physical_reactions: None,
         interiors: Vec::new(),
         traversal: None,
         portals: Vec::new(),
@@ -143,10 +150,12 @@ pub struct IoGameView {
     pub lines: [[u8; 64]; 12],
     pub damage: [IoDamageText; 16],
     pub projectile_count: u32,
-    pub reserved: u32,
+    pub aim_crosshair: u32,
+    pub aim_x: f32,
+    pub aim_y: f32,
     pub projectiles: [IoProjectileView; 4],
     pub meter_count: u32,
-    pub meter_reserved: u32,
+    pub pointer_aim: u32,
     pub meters: [IoWorldMeter; 1024],
 }
 
@@ -167,16 +176,24 @@ pub unsafe extern "C" fn io_app_game_view(app: *const IoApp, out: *mut IoGameVie
         damage_count: 0,
         damage: [IoDamageText::default(); 16],
         projectile_count: 0,
-        reserved: 0,
+        aim_crosshair: 0,
+        aim_x: 0.,
+        aim_y: 0.,
         projectiles: [IoProjectileView::default(); 4],
         meter_count: 0,
-        meter_reserved: 0,
+        pointer_aim: 0,
         meters: [IoWorldMeter::default(); 1024],
     };
     let Some(app) = (unsafe { app.as_ref() }) else {
         return false;
     };
     let game = app.state.game();
+    out.pointer_aim = u32::from(app.state.pointer_aim_active());
+    if let Some((x, y)) = app.state.combat_reticle() {
+        out.aim_crosshair = 1;
+        out.aim_x = x;
+        out.aim_y = y;
+    }
     out.selected_item = app.state.controlled_actor().unwrap_or(0);
     if let Some(traversal) = game.traversal() {
         out.selected_item = traversal.player();
@@ -345,6 +362,28 @@ pub unsafe extern "C" fn io_app_game_view(app: *const IoApp, out: *mut IoGameVie
         }
         out.projectile_count = 4;
     }
+    if let Some(traversal) = game.traversal() {
+        for d in traversal.dodge_diagnostics().iter().take(4) {
+            out.selected_item = d.threat.target;
+            if out.projectile_count >= 4 {
+                break;
+            }
+            let height = if d.outcome == io_playground::DodgeOutcome::Pending {
+                0.15 + 3. * (d.remaining / 0.3).min(1.)
+            } else {
+                0.15
+            };
+            out.projectiles[out.projectile_count as usize] = IoProjectileView {
+                position: d.threat.impact + io_types::Vec3::new(0., 0., height),
+                radius: if d.outcome == io_playground::DodgeOutcome::Pending {
+                    0.2
+                } else {
+                    d.threat.radius
+                },
+            };
+            out.projectile_count += 1;
+        }
+    }
     true
 }
 
@@ -361,7 +400,7 @@ pub unsafe extern "C" fn io_app_game_action(
     x: f32,
     y: f32,
 ) -> bool {
-    if !(1..=13).contains(&kind) || !x.is_finite() || !y.is_finite() {
+    if !(1..=17).contains(&kind) || !x.is_finite() || !y.is_finite() {
         return false;
     }
     unsafe { app.as_mut() }.is_some_and(|a| a.state.game_action(kind, slot, x, y))

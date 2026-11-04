@@ -3,11 +3,13 @@
 mod animation;
 pub mod athletics;
 mod executor;
+pub mod joints;
 mod motor;
 mod paths;
 pub mod pipeline;
 #[cfg(test)]
 mod pipeline_tests;
+pub mod reactions;
 mod steering;
 pub mod surface;
 #[cfg(test)]

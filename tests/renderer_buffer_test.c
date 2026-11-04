@@ -655,7 +655,85 @@ static void check_reaction_meters(void){
     puts("PASS: per-NPC evidence/attention meters scale with world zoom");
 }
 
+static void check_weapon(void){
+    IoApp *app=io_app_new();assert(app);
+    Renderer r;assert(renderer_init(&r));assert(renderer_resize(&r,1280,800,1280,800));
+    assert(io_app_set_viewport(app,1,1280,800));
+    unsigned char *pixels=malloc(1280*800*4);assert(pixels);
+    for(int phase=0;phase<5;phase++){
+        if(phase==1){assert(io_app_game_action(app,15,1,.15f,-.2f));for(int i=0;i<10;i++)io_app_update(app,1.f/120.f);assert(io_app_game_action(app,14,1,0,0));assert(io_app_game_action(app,5,0,0,0));}
+        if(phase==2){assert(io_app_game_action(app,14,0,0,0));assert(io_app_game_action(app,2,0,1,0));assert(io_app_game_action(app,15,1,-.15f,.2f));}
+        if(phase==3){assert(io_app_game_action(app,14,0,0,0));assert(io_app_game_action(app,2,0,0,0));}
+        if(phase==4){assert(io_app_game_action(app,15,1,-.15f,.2f));for(int i=0;i<10;i++)io_app_update(app,1.f/120.f);assert(io_app_game_action(app,14,1,0,0));}
+        for(int i=0;i<(phase==1||phase==4?26:phase==2?12:90);i++)io_app_update(app,1.f/120.f);
+        IoFrame frame;assert(io_app_frame(app,1,&frame));
+        IoGameView game;assert(io_app_game_view(app,&game));assert(game.aim_crosshair);
+        assert(renderer_draw(&r,&frame));hud_set_game(&r.hud,&game);assert(renderer_draw_hud(&r));
+        glReadPixels(0,0,1280,800,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+        capture_camera(phase==0?"weapon-guard":phase==1?"weapon-attack":phase==2?"weapon-moving":phase==3?"weapon-release":"weapon-left",pixels);
+    }
+    free(pixels);renderer_destroy(&r);io_app_free(app);
+    puts("PASS: sword guard, mouse-guided right and left cuts, movement and interrupted recovery");
+}
+
+static void check_combat_aim(void){
+    IoApp *app=io_app_new();assert(app);
+    Renderer r;assert(renderer_init(&r));assert(renderer_resize(&r,1280,800,1280,800));
+    assert(io_app_set_viewport(app,1,1280,800));
+    assert(io_app_game_action(app,6,0,0,0));
+    for(int i=0;i<90;i++)io_app_update(app,1.f/60.f);
+    unsigned char *pixels=malloc(1280*800*4);assert(pixels);
+    for(int phase=0;phase<4;phase++){
+        if(phase==1){
+            assert(io_app_game_action(app,8,0,-.2f,-.1f));
+            for(int i=0;i<12;i++)io_app_update(app,1.f/60.f);
+        }
+        if(phase==2){
+            assert(io_app_game_action(app,3,0,0,0));
+            for(int i=0;i<14;i++)io_app_update(app,1.f/60.f);
+        }
+        if(phase==3){
+            assert(io_app_game_action(app,2,0,1,0));
+            for(int i=0;i<35;i++)io_app_update(app,1.f/240.f);
+        }
+        IoFrame frame;assert(io_app_frame(app,1,&frame));
+        IoGameView game;assert(io_app_game_view(app,&game));
+        assert(game.aim_crosshair&&isfinite(game.aim_x)&&isfinite(game.aim_y));
+        assert(game.aim_x>0&&game.aim_x<1280&&game.aim_y>0&&game.aim_y<800);
+        assert(renderer_draw(&r,&frame));hud_set_game(&r.hud,&game);assert(renderer_draw_hud(&r));
+        glReadPixels(0,0,1280,800,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+        capture_camera(phase==0?"combat-neutral":phase==1?"combat-aim":phase==2?"combat-strike":"combat-moving",pixels);
+    }
+    assert(io_app_game_action(app,6,0,0,0));io_app_update(app,1.f/60.f);
+    IoGameView game;assert(io_app_game_view(app,&game));assert(!game.aim_crosshair);
+    free(pixels);renderer_destroy(&r);io_app_free(app);
+    puts("PASS: combat reticle, torso aim, strike and exploration restoration");
+}
+
+static void check_reticle_history(void){
+    Renderer r;assert(renderer_init(&r));assert(renderer_resize(&r,1280,800,1280,800));
+    IoFrame frame={0};
+    for(int i=0;i<4;i++)frame.clip_from_world[i*5]=1.f;
+    IoGameView game={.aim_crosshair=1,.aim_y=400};
+    unsigned char pixel[4];
+    for(int i=0;i<40;i++){
+        game.aim_x=100.f+20.f*i;
+        hud_set_game(&r.hud,&game);
+        assert(renderer_draw(&r,&frame));assert(renderer_draw_hud(&r));
+        glReadPixels((int)game.aim_x,399,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+        assert(pixel[0]>200&&pixel[1]>200&&pixel[2]>200);
+        for(int old=0;old<i;old++){
+            glReadPixels(100+20*old,399,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+            assert(pixel[0]<60&&pixel[1]<60&&pixel[2]<60);
+        }
+    }
+    renderer_destroy(&r);
+    puts("PASS: 40 moving reticle positions, no pixels retained at any previous position (cached scene frame)");
+}
+
 int main(int argc,char **argv) {
+    bool weapon=argc==2 && strcmp(argv[1],"--weapon")==0;
+    bool reticle=argc==2 && strcmp(argv[1],"--reticle")==0;
     bool variants=argc==2 && strcmp(argv[1],"--variants")==0;
     bool game=argc==2 && strcmp(argv[1],"--game")==0;
     bool camera=argc==2 && strcmp(argv[1],"--camera")==0;
@@ -664,6 +742,7 @@ int main(int argc,char **argv) {
     bool attention=argc==2 && strcmp(argv[1],"--attention")==0;
     bool pursuit=argc==2 && strcmp(argv[1],"--pursuit")==0;
     bool reactions=argc==2 && strcmp(argv[1],"--reactions")==0;
+    bool combat=argc==2 && strcmp(argv[1],"--combat")==0;
     if(variants)assert(setenv("IO_SCENE","assets/street-kit/variants-demo.json",1)==0);
     if(game)assert(setenv("IO_SCENE","assets/game/encounter.json",1)==0);
     if(camera)assert(setenv("IO_SCENE","assets/camera/zoom.json",1)==0);
@@ -671,19 +750,24 @@ int main(int argc,char **argv) {
     if(attention)assert(setenv("IO_SCENE","assets/dungeon/attention.json",1)==0);
     if(pursuit)assert(setenv("IO_SCENE","assets/dungeon/cat-mouse.json",1)==0);
     if(reactions)assert(setenv("IO_SCENE","assets/dungeon/reactions.json",1)==0);
+    if(combat)assert(setenv("IO_SCENE","assets/dungeon/battle-combat.json",1)==0);
+    if(weapon)assert(setenv("IO_SCENE","assets/dungeon/weapon-lab.json",1)==0);
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
-    if(camera){SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS,1);SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES,4);}
+    if(camera||reticle){SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS,1);SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES,4);}
     SDL_Window *window=SDL_CreateWindow("io buffer tests",0,0,1280,800,SDL_WINDOW_OPENGL|SDL_WINDOW_HIDDEN);
     assert(window);
     SDL_GLContext context=SDL_GL_CreateContext(window);
     assert(context && SDL_GL_MakeCurrent(window,context)==0);
-    if(!camera && !dungeon && !editor && !attention && !pursuit)check_hud();
-    if(reactions)check_reaction_meters();
+    if(!camera && !dungeon && !editor && !attention && !pursuit && !combat && !reticle && !weapon)check_hud();
+    if(weapon)check_weapon();
+    else if(reticle)check_reticle_history();
+    else if(combat)check_combat_aim();
+    else if(reactions)check_reaction_meters();
     else if(pursuit)check_pursuit();
     else if(attention)check_attention();
     else if(editor)check_editor();

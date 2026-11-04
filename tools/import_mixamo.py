@@ -9,7 +9,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fbx_pack_contract import check_skeleton, clip_id, planar_drift
+from fbx_pack_contract import (bone_mapping, check_skeleton, clip_id, mapped_signature,
+                               planar_drift, select_fbx)
 
 import bpy
 from mathutils import Matrix, Vector
@@ -82,26 +83,40 @@ def in_place(rig, original, name):
     return action
 
 
-def bake_clip(rig, source, source_action, name, rest_offset):
+def bake_clip(rig, source, source_action, name, rest_offset, mapping, retarget=False):
     start,end = map(int, source_action.frame_range)
     if end <= start:
         raise ValueError(f"{name}: empty clip")
     shift = Matrix.Translation(rest_offset)
-    correction = {b.name: source.data.bones[b.name].matrix_local.inverted() @ shift.inverted() @ b.matrix_local
+    correction = {b.name: source.data.bones[mapping[b.name]].matrix_local.inverted() @ shift.inverted() @ b.matrix_local
                   for b in rig.data.bones}
     samples = {b.name: [] for b in rig.data.bones}
+    expected = {}
     for frame in range(start,end+1):
         bpy.context.scene.frame_set(frame)
-        poses = {b.name: shift @ source.pose.bones[b.name].matrix @ correction[b.name] for b in rig.data.bones}
+        poses = {b.name: shift @ source.pose.bones[mapping[b.name]].matrix @ correction[b.name] for b in rig.data.bones}
+        rebuilt = {}
         for bone in rig.data.bones:
             kwargs = {"parent_matrix":poses[bone.parent.name], "parent_matrix_local":bone.parent.matrix_local} if bone.parent else {}
             local = bone.convert_local_to_pose(poses[bone.name], bone.matrix_local, invert=True, **kwargs)
             location,rotation,scale = local.decompose()
             rotation.normalize()
+            if retarget:
+                # Preserve destination joint offsets instead of stretching its limbs
+                # to the source character's proportions. Keep authored root motion.
+                if bone.parent:
+                    location = Vector((0., 0., 0.))
+                scale = Vector((1., 1., 1.))
+                parent = {"parent_matrix": rebuilt[bone.parent.name],
+                          "parent_matrix_local": bone.parent.matrix_local} if bone.parent else {}
+                rebuilt[bone.name] = bone.convert_local_to_pose(
+                    Matrix.LocRotScale(location, rotation, scale), bone.matrix_local, **parent)
             previous = samples[bone.name]
             if previous and sum(a*b for a,b in zip(rotation,previous[-1][3:7])) < 0:
                 rotation.negate()
             samples[bone.name].append([*location,*rotation,*scale])
+        if retarget and frame in [start, (start+end)//2, end]:
+            expected[frame] = rebuilt
     action = bpy.data.actions.new(name)
     action.use_fake_user = True
     for bone in rig.pose.bones:
@@ -119,7 +134,7 @@ def bake_clip(rig, source, source_action, name, rest_offset):
     for frame in [start,(start+end)//2,end]:
         bpy.context.scene.frame_set(frame)
         for bone in rig.data.bones:
-            desired = shift @ source.pose.bones[bone.name].matrix @ correction[bone.name]
+            desired = expected[frame][bone.name] if retarget else shift @ source.pose.bones[mapping[bone.name]].matrix @ correction[bone.name]
             actual = rig.pose.bones[bone.name].matrix
             error = max(abs(a-b) for row_a,row_b in zip(desired,actual) for a,b in zip(row_a,row_b))
             max_error = max(max_error,error)
@@ -128,14 +143,14 @@ def bake_clip(rig, source, source_action, name, rest_offset):
     return action,max_error
 
 
-def scene_for(clips, package="package.json", spacing=7., columns=6):
+def scene_for(clips, package="package.json", spacing=7., columns=6, speeds=None):
     rows = math.ceil(len(clips)/columns)
     width, depth = columns*spacing, rows*spacing
     items = [{"name":"floor", "asset":"box", "position":[-spacing/2,-spacing/2,-.2],
               "scale":[width,depth,.15], "tint":[.13,.18,.20]}]
     for i,name in enumerate(clips):
         items.append({"name":name,"appearance":"mixamo/x_bot", "position":[i%columns*spacing,i//columns*spacing,0],
-                      "animation":{"clip":name,"speed":1}})
+                      "animation":{"clip":name,"speed":(speeds or {}).get(name, 1)}})
     return {"version":1,"dimensions":[max(100,width),max(100,depth),30],"origin":[0,0,0],
             "simulation":{"tick_hz":60},
             "camera":{"target":[(columns-1)*spacing/2,(rows-1)*spacing/2,1],"zoom":min(5,35/max(width,depth)),"render_distance":120},
@@ -144,7 +159,7 @@ def scene_for(clips, package="package.json", spacing=7., columns=6):
 
 
 def build(args, files):
-    character = args.source / args.character
+    character = (args.source / args.character).resolve()
     if character not in files:
         raise ValueError("character FBX is missing from the source folder")
     if args.output.resolve() == args.source.resolve() or args.output.resolve().is_relative_to(args.source.resolve()):
@@ -183,7 +198,11 @@ def build(args, files):
         if len(source_rigs) != 1:
             raise ValueError(f"{path.name}: expected one armature")
         source = source_rigs[0]
-        rest_offset = check_skeleton(base, signature(source), meters_per_unit=scale.x)
+        source_signature = signature(source)
+        mapping = bone_mapping(base, source_signature, args.match_namespaces)
+        retarget = name in args.retarget
+        rest_offset = check_skeleton(base, mapped_signature(source_signature, mapping), meters_per_unit=scale.x,
+                                     tolerance=float("inf") if retarget else .001)
         if any(abs(a-b)>1e-5 for row_a,row_b in zip(matrix,source.matrix_world) for a,b in zip(row_a,row_b)):
             raise ValueError(f"{path.name}: armature transforms differ")
         source_action = source.animation_data.action if source.animation_data else None
@@ -191,7 +210,7 @@ def build(args, files):
             raise ValueError(f"{path.name}: missing animation")
         if any(not c.data_path.startswith('pose.bones[') for c in source_action.fcurves):
             raise ValueError(f"{path.name}: object animation requires explicit baking")
-        action,pose_error = bake_clip(rig,source,source_action,name,rest_offset)
+        action,pose_error = bake_clip(rig,source,source_action,name,rest_offset,mapping,retarget)
         start,end = map(int, action.frame_range)
         if end <= start:
             raise ValueError(f"{path.name}: empty clip")
@@ -208,6 +227,10 @@ def build(args, files):
                         "planar_travel_m":math.hypot(delta.x,delta.y),"nominal_speed_mps":math.hypot(delta.x,delta.y)/duration,
                         "root_motion":"authored", "bind_origin_offset_armature_units":rest_offset,
                         "baked_pose_max_matrix_error":pose_error})
+        if any(destination != source for destination,source in mapping.items()):
+            catalog[-1]["bone_name_mapping"] = mapping
+        if retarget:
+            catalog[-1]["retarget"] = "destination_offsets_source_rotations_root_motion"
         actions[name] = action
         for obj in imported:
             bpy.data.objects.remove(obj, do_unlink=True)
@@ -220,6 +243,19 @@ def build(args, files):
         entry = next(e for e in catalog if e["clip"] == name).copy()
         entry.update(clip=adapted, root_motion="linear_planar_drift_removed", source_clip=name)
         catalog.append(entry)
+    # FBX imports may change the scene FPS per source file. Blender exports all
+    # actions using the final scene FPS, so preserve each source's real duration.
+    export_fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+    for entry in catalog:
+        action = actions[entry["clip"]]
+        factor = export_fps / entry["fps"]
+        if abs(factor - 1.) > 1e-6:
+            for curve in action.fcurves:
+                for key in curve.keyframe_points:
+                    key.co.x *= factor
+                    key.handle_left.x *= factor
+                    key.handle_right.x *= factor
+                curve.update()
     rig.animation_data.action = None
     for bone in rig.pose.bones:
         bone.matrix_basis.identity()
@@ -240,12 +276,14 @@ def build(args, files):
     write = lambda path,data: path.write_text(json.dumps(data,indent=2)+"\n")
     write(args.output / "package.json",package)
     write(args.output / "catalog.json",{"character":character.name,"bones":len(base),"clips":catalog})
-    write(args.output / "gallery.json",scene_for(sorted(actions)))
+    write(args.output / "gallery.json",scene_for(sorted(actions), speeds=args.speeds))
+    if args.preview_clips:
+        write(args.output / "combat-preview.json",scene_for(args.preview_clips, spacing=3., columns=len(args.preview_clips), speeds=args.speeds))
     preview = [name for name in ["idle","walking_in_place","running_in_place"] if name in actions]
     write(args.output / "preview.json",scene_for(preview or list(actions)[:3],spacing=3.,columns=3))
     (args.output / "clips").mkdir(exist_ok=True)
     for name in actions:
-        write(args.output / "clips" / (name+".json"),scene_for([name],package="../package.json",spacing=7.,columns=1))
+        write(args.output / "clips" / (name+".json"),scene_for([name],package="../package.json",spacing=7.,columns=1, speeds=args.speeds))
     for entry in catalog:
         print("CLIP",entry["clip"],f'{entry["duration"]:.3f}s',f'{entry["nominal_speed_mps"]:.3f}m/s',entry["root_motion"],flush=True)
     print(f"Exported {len(actions)} clips on {len(base)} bones to {args.output}",flush=True)
@@ -260,8 +298,23 @@ def main():
     parser.add_argument("--character", default="X Bot.fbx")
     parser.add_argument("--in-place", nargs="*", default=["walking","running"])
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--extra-fbx", nargs="+", type=Path, default=[], help="Additional animation files outside the source pack")
+    parser.add_argument("--match-namespaces", action="store_true", help="Explicitly match unique bone suffixes across namespace prefixes")
+    parser.add_argument("--retarget", nargs="*", default=[], help="Clip IDs to retarget with destination proportions (matching hierarchy required)")
+    parser.add_argument("--clip-speed", action="append", default=[], metavar="CLIP=RATE", help="Preview playback speed; authored clip timing is preserved")
+    parser.add_argument("--preview-clips", nargs="*", default=[])
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    files = sorted(args.source.glob("*.fbx"))
+    files = select_fbx(args.source, args.character, args.extra_fbx)
+    names = {clip_id(p.stem) for p in files if p.name != args.character}
+    args.speeds = {}
+    for setting in args.clip_speed:
+        name, value = setting.split("=", 1)
+        rate = float(value)
+        if name not in names or not math.isfinite(rate) or rate <= 0:
+            raise ValueError("clip speed requires a known clip and a finite positive rate")
+        args.speeds[name] = rate
+    if not set(args.retarget + args.preview_clips).issubset(names):
+        raise ValueError("retarget/preview references an unknown clip")
     if not files:
         raise ValueError("source contains no FBX files")
     if not args.inspect:

@@ -65,6 +65,7 @@ pub struct SurfaceExecutor {
     previous: Option<MotorFeedback>,
     stalled: f32,
     priority: io_traversal::NavigationPriority,
+    local_action: bool,
 }
 impl From<ActorBinding> for io_traversal::ActorBinding<SurfaceExecutor> {
     fn from(b: ActorBinding) -> Self {
@@ -81,6 +82,7 @@ impl From<ActorBinding> for io_traversal::ActorBinding<SurfaceExecutor> {
                 previous: None,
                 stalled: 0.,
                 priority: Default::default(),
+                local_action: false,
             },
         }
     }
@@ -157,6 +159,41 @@ impl TraversalExecutor for SurfaceExecutor {
     type Routes = SurfaceRoutes;
     type Feedback = MotorFeedback;
     type Event = MotionEvent;
+    fn validate_local_action(&self, world: &dyn WorldView, step: Waypoint) -> Result<(), Error> {
+        let start = world
+            .item(self.item())
+            .ok_or(Error::InvalidWorld)?
+            .transform
+            .anchor;
+        let delta = step.position - start;
+        if step.action != Action::Walk
+            || delta.dot(delta) > 16.
+            || !self.motor.grounded()
+            || !crate::surface::live_supported_segment(
+                world,
+                self.item(),
+                self.profile(world)?.shape(step.action),
+                start,
+                step.position,
+            )
+        {
+            return Err(Error::InvalidInput);
+        }
+        Ok(())
+    }
+    fn execute_local<E>(
+        &mut self,
+        world: &mut PluginWorld<E>,
+        step: Waypoint,
+        dt: f32,
+        navigation: &mut Navigation,
+        agent: &Agent,
+    ) -> Result<Execution<MotorFeedback, MotionEvent>, Error> {
+        self.local_action = true;
+        let result = self.execute(world, Some(step), dt, navigation, agent);
+        self.local_action = false;
+        result
+    }
     fn item(&self) -> u64 {
         self.motor.actor()
     }
@@ -236,7 +273,7 @@ impl TraversalExecutor for SurfaceExecutor {
                 self.motor.settings().walk_speed
             };
             let velocity = self.previous.map_or(Vec3::default(), |f| f.actual_velocity);
-            let local = match self.settings.trajectory {
+            let local = match self.settings.trajectory.filter(|_| !self.local_action) {
                 Some(mut settings) => {
                     if self.priority != io_traversal::NavigationPriority::Routine {
                         settings.refresh_seconds = settings.refresh_seconds.min(0.05);
@@ -289,7 +326,7 @@ impl TraversalExecutor for SurfaceExecutor {
                 requested_velocity =
                     velocity + change.scaled((budget / change.x.hypot(change.y).max(1e-6)).min(1.));
             }
-            if self.priority == io_traversal::NavigationPriority::Urgent {
+            if self.priority == io_traversal::NavigationPriority::Urgent && !self.local_action {
                 // Supplied locomotion policy: brake while the leased conflict is
                 // imminent. Do not accelerate into a stale route or reset the ticket.
                 let planar = Vec3::new(velocity.x, velocity.y, 0.);
@@ -327,7 +364,10 @@ impl TraversalExecutor for SurfaceExecutor {
                     // A blocked rounded continuation must not pull us back toward
                     // the coarse corner we have already started bypassing.
                     progress = Progress::Blocked;
-                } else if !yielding && self.priority != io_traversal::NavigationPriority::Urgent {
+                } else if !yielding
+                    && (self.local_action
+                        || self.priority != io_traversal::NavigationPriority::Urgent)
+                {
                     // A prepared route is not permission to cross changed scenery.
                     // Try turning from rest before reporting an invalid connector;
                     // inertia alone must not cause a needless route replacement.
@@ -406,6 +446,13 @@ impl TraversalExecutor for SurfaceExecutor {
             motion: self.motor.motion(),
         };
         self.previous = Some(feedback);
+        if self.local_action {
+            if next.is_some_and(|n| (n.position - end).dot(n.position - end) < 0.0036) {
+                progress = Progress::Complete;
+            } else if requested_velocity.dot(requested_velocity) < 1e-12 {
+                progress = Progress::Blocked;
+            }
+        }
         if complete_corner && matches!(progress, Progress::Running | Progress::Reconsider) {
             progress = Progress::Complete;
         }

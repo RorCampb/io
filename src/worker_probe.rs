@@ -25,6 +25,9 @@ pub struct WorkerProbe {
     pub tick_hz: u32,
     pub frames: usize,
     pub world_items: usize,
+    pub published_poses: usize,
+    pub min_pose_time: Option<f64>,
+    pub max_pose_time: Option<f64>,
     pub wall_seconds: f64,
     pub completed_tick: u64,
     pub simulated_seconds: f64,
@@ -233,6 +236,9 @@ pub fn probe_worker(path: &Path, frames: usize) -> Result<WorkerProbe, String> {
         }
         poll.push(begin.elapsed().as_secs_f64() * 1000.);
         let snapshot = &worker.current;
+        if let Some((item, error)) = snapshot.world.animation_error() {
+            return Err(format!("animation failed for Item {item}: {error}"));
+        }
         if observed_ticks
             .last()
             .is_none_or(|s: &TickSample| s.tick != snapshot.tick)
@@ -354,6 +360,24 @@ pub fn probe_worker(path: &Path, frames: usize) -> Result<WorkerProbe, String> {
         tick_hz: timing.tick_hz(),
         frames,
         world_items: snapshot.world.items().len(),
+        published_poses: snapshot
+            .world
+            .items()
+            .iter()
+            .filter(|item| snapshot.world.pose(item.id).is_some())
+            .count(),
+        min_pose_time: snapshot
+            .world
+            .items()
+            .iter()
+            .filter_map(|item| snapshot.world.pose(item.id).map(|pose| pose.time()))
+            .min_by(f64::total_cmp),
+        max_pose_time: snapshot
+            .world
+            .items()
+            .iter()
+            .filter_map(|item| snapshot.world.pose(item.id).map(|pose| pose.time()))
+            .max_by(f64::total_cmp),
         wall_seconds: started.elapsed().as_secs_f64(),
         completed_tick: snapshot.tick,
         simulated_seconds: snapshot.tick as f64 * timing.seconds(),

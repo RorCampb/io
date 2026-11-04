@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 pub struct ModelLibrary {
     pub config: SceneConfig,
-    pub models: Vec<Model>,
+    pub models: Vec<std::sync::Arc<Model>>,
     pub names: HashMap<String, u32>,
     pub appearances: Vec<Appearance>,
     pub appearance_names: HashMap<String, AppearanceId>,
@@ -76,7 +76,7 @@ impl ModelLibrary {
                 model.joint_count(),
                 model.clips().len()
             );
-            models.push(model);
+            models.push(std::sync::Arc::new(model));
             names.insert(
                 asset.name.clone(),
                 u32::try_from(models.len()).map_err(|_| "too many assets")?,
@@ -111,10 +111,47 @@ impl ModelLibrary {
         })
     }
     pub fn mesh(&self, id: u32) -> Option<&Model> {
-        id.checked_sub(1).and_then(|i| self.models.get(i as usize))
+        id.checked_sub(1)
+            .and_then(|i| self.models.get(i as usize))
+            .map(std::sync::Arc::as_ref)
     }
     pub fn appearance(&self, id: AppearanceId) -> Option<&Appearance> {
         id.0.checked_sub(1)
             .and_then(|i| self.appearances.get(i as usize))
+    }
+    /// Native demo policy only. Existing custom bindings are never replaced.
+    pub fn bind_clip_animations(&self, world: &mut io_world::World) -> Result<(), String> {
+        let mut sources = HashMap::new();
+        let mut added = Vec::new();
+        for index in 0..world.items().len() {
+            let item = &world.items()[index];
+            if world.pose(item.id).is_some() {
+                continue;
+            }
+            let Some(renderable) = &item.renderable else {
+                continue;
+            };
+            let appearance = self
+                .appearance(renderable.appearance_id)
+                .ok_or("unresolved pose appearance")?;
+            let model = self.models[appearance.base_mesh as usize - 1].clone();
+            if model.joint_count() == 0 {
+                continue;
+            }
+            let id = item.id;
+            let source = match sources.entry(appearance.base_mesh) {
+                std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    let skeleton = model.skeleton().map_err(|e| e.to_string())?;
+                    let source = world
+                        .register_animator(skeleton, io_game::animation::ClipPoseStage::new(model))
+                        .map_err(|e| e.to_string())?;
+                    *entry.insert(source)
+                }
+            };
+            world.bind_animator(source, id).map_err(|e| e.to_string())?;
+            added.push(index);
+        }
+        world.evaluate_animations(&added).map_err(|e| e.to_string())
     }
 }

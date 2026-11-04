@@ -10,6 +10,12 @@ use io_types::{MessageId, Vec3};
 use io_world::{character_fits, character_support, sight_segment_clear, SupportProbe, WorldView};
 use serde::Deserialize;
 use std::collections::{BTreeMap, VecDeque};
+mod dodge;
+use dodge::Attack;
+pub use dodge::{
+    BattleThreat, DodgeDiagnostic, DodgeDrill, DodgeOutcome, DodgeReaction, DodgeSettings,
+    DodgeStats,
+};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -28,6 +34,7 @@ pub struct BattleMember {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BattleDefinition {
+    pub combat: Option<crate::combat::CombatSettings>,
     pub members: Vec<BattleMember>,
     pub preparation_seconds: f32,
     pub memory_seconds: f32,
@@ -35,10 +42,14 @@ pub struct BattleDefinition {
     pub report_seconds: f32,
     pub melee_distance: f32,
     pub ranged_distance: f32,
+    pub dodge: Option<DodgeSettings>,
+    /// Optional attack producer for the isolated exercise, never required by dodge policy.
+    pub dodge_drill: Option<DodgeDrill>,
 }
 impl Default for BattleDefinition {
     fn default() -> Self {
         Self {
+            combat: None,
             members: vec![],
             preparation_seconds: 1.2,
             memory_seconds: 12.,
@@ -46,11 +57,23 @@ impl Default for BattleDefinition {
             report_seconds: 0.6,
             melee_distance: 1.7,
             ranged_distance: 8.,
+            dodge: None,
+            dodge_drill: None,
         }
     }
 }
 impl BattleDefinition {
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(combat) = &self.combat { combat.validate()?; }
+        if let Some(dodge) = self.dodge {
+            dodge.validate()?;
+        }
+        if let Some(drill) = self.dodge_drill {
+            drill.validate()?;
+            if self.dodge.is_none() || self.members.len() != 1 {
+                return Err("dodge drill needs one battle member and dodge settings".into());
+            }
+        }
         if !(1..=16).contains(&self.members.len())
             || self.members.iter().any(|m| m.item.is_empty())
             || self
@@ -70,7 +93,7 @@ impl BattleDefinition {
             || !self.report_seconds.is_finite()
             || !(0.1..=2.).contains(&self.report_seconds)
             || !self.melee_distance.is_finite()
-            || !(1.2..=4.).contains(&self.melee_distance)
+            || !(0.5..=4.).contains(&self.melee_distance)
             || !self.ranged_distance.is_finite()
             || !(4. ..=20.).contains(&self.ranged_distance)
         {
@@ -93,11 +116,13 @@ pub enum BattlePhase {
 enum Knowledge {
     Position(Vec3),
     Claim(Option<Vec3>),
+    Threat(BattleThreat),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Fact {
     Position,
     Intent,
+    Threat,
 }
 #[derive(Clone, Copy, Debug)]
 enum Radio {
@@ -125,6 +150,7 @@ struct Member {
     next_report: f64,
     goal: Option<NavigationGoal>,
     home: Vec3,
+    dodge_ready_at: f64,
 }
 impl Member {
     /// This plugin prefers freshest information, breaking equal-time ties in favor of direct sight.
@@ -169,6 +195,10 @@ pub(crate) struct Battle {
     tick: u64,
     log: VecDeque<String>,
     reports: u64,
+    attacks: Vec<Attack>,
+    attack_sequences: BTreeMap<u64, u64>,
+    dodge_stats: DodgeStats,
+    next_drill: f64,
 }
 impl Battle {
     pub fn new(
@@ -200,8 +230,8 @@ impl Battle {
                 phase: BattlePhase::Idle,
                 observations: ObservationMemory::new(
                     actor,
-                    settings.members.len() * 3,
-                    settings.members.len() + 1,
+                    settings.members.len() * 3 + 1,
+                    settings.members.len() + 2,
                 )
                 .unwrap(),
                 preparing_until: 0.,
@@ -209,6 +239,7 @@ impl Battle {
                 next_report: 0.,
                 goal: None,
                 home: *home,
+                dodge_ready_at: 0.,
             });
         }
         Ok(Self {
@@ -220,6 +251,10 @@ impl Battle {
             tick: 0,
             log: VecDeque::new(),
             reports: 0,
+            attacks: vec![],
+            attack_sequences: BTreeMap::new(),
+            dodge_stats: DodgeStats::default(),
+            next_drill: 2.,
         })
     }
     pub fn diagnostics(&self) -> Vec<BattleDiagnostic> {
@@ -243,6 +278,250 @@ impl Battle {
     }
     pub fn controls(&self, actor: u64) -> bool {
         self.members.iter().any(|m| m.actor == actor)
+    }
+    pub fn suspend_goal(&mut self, actor: u64) {
+        if let Some(member) = self.members.iter_mut().find(|m| m.actor == actor) {
+            member.goal = None;
+            member.next_decision = 0.;
+        }
+    }
+    pub fn notice_hit(&mut self, actor: u64, attacker: u64, world: &dyn WorldView) -> Result<(), Error> {
+        if attacker != self.target { return Ok(()); }
+        let Some(member) = self.members.iter_mut().find(|m| m.actor == actor) else { return Ok(()); };
+        let position = world.item(attacker).ok_or(Error::InvalidWorld)?.transform.anchor;
+        let record = ObservationRecord::direct(actor, attacker, ProducerId(3), MessageId(self.tick),
+            (self.seconds, self.seconds), Knowledge::Position(position)).map_err(|_| Error::InvalidWorld)?;
+        member.observations.run(Remember { key: Fact::Position, record,
+            expires_at: self.seconds + f64::from(self.settings.memory_seconds) }).map_err(|_| Error::InvalidWorld)?;
+        Ok(())
+    }
+    pub fn announce_threat(
+        &mut self,
+        threat: BattleThreat,
+        world: &dyn WorldView,
+    ) -> Result<(), Error> {
+        if self.settings.dodge.is_none()
+            || !threat.validate()
+            || !self.controls(threat.target)
+            || world.item(threat.attacker).is_none()
+            || world.item(threat.target).is_none()
+        {
+            return Err(Error::InvalidInput);
+        }
+        if self
+            .attack_sequences
+            .get(&threat.attacker)
+            .is_some_and(|&id| threat.id <= id)
+        {
+            return Ok(());
+        }
+        if self.attacks.len() >= 16
+            || (!self.attack_sequences.contains_key(&threat.attacker)
+                && self.attack_sequences.len() >= 16)
+            || self
+                .attacks
+                .iter()
+                .any(|a| a.threat.target == threat.target && a.outcome == DodgeOutcome::Pending)
+        {
+            return Err(Error::InvalidInput);
+        }
+        self.attack_sequences.insert(threat.attacker, threat.id);
+        self.attacks.push(Attack {
+            threat,
+            deadline: self.seconds + f64::from(threat.windup_seconds),
+            react_at: f64::INFINITY,
+            reaction: DodgeReaction::Unnoticed,
+            outcome: DodgeOutcome::Pending,
+        });
+        self.dodge_stats.attacks += 1;
+        Ok(())
+    }
+    pub fn dodge_diagnostics(&self) -> Vec<DodgeDiagnostic> {
+        self.attacks
+            .iter()
+            .map(|a| DodgeDiagnostic {
+                threat: a.threat,
+                reaction: a.reaction,
+                outcome: a.outcome,
+                remaining: (a.deadline - self.seconds).max(0.) as f32,
+                chance: self.settings.dodge.unwrap().chance,
+                stats: self.dodge_stats,
+            })
+            .collect()
+    }
+    pub fn dodge_stats(&self) -> Option<DodgeStats> {
+        self.settings.dodge.map(|_| self.dodge_stats)
+    }
+
+    fn update_dodges(
+        &mut self,
+        world: &dyn WorldView,
+        tracks: &[ObservationTrack],
+        movement: &mut TraversalService,
+    ) -> Result<BTreeMap<u64, Option<NavigationGoal>>, Error> {
+        let mut decisions = BTreeMap::new();
+        let Some(settings) = self.settings.dodge else {
+            return Ok(decisions);
+        };
+        self.attacks.retain(|a| self.seconds < a.deadline + 1.5);
+        if let Some(drill) = self.settings.dodge_drill {
+            if self.seconds >= self.next_drill {
+                let target = self.members[0].actor;
+                let id = self
+                    .attack_sequences
+                    .get(&self.target)
+                    .copied()
+                    .unwrap_or(0)
+                    .checked_add(1)
+                    .ok_or(Error::InvalidInput)?;
+                self.announce_threat(
+                    BattleThreat {
+                        id,
+                        attacker: self.target,
+                        target,
+                        origin: world
+                            .item(self.target)
+                            .ok_or(Error::InvalidWorld)?
+                            .transform
+                            .anchor,
+                        impact: world
+                            .item(target)
+                            .ok_or(Error::InvalidWorld)?
+                            .transform
+                            .anchor,
+                        radius: drill.radius,
+                        windup_seconds: drill.windup_seconds,
+                    },
+                    world,
+                )?;
+                self.next_drill = self.seconds + f64::from(drill.interval_seconds);
+            }
+        }
+        for attack in &mut self.attacks {
+            let member = self
+                .members
+                .iter_mut()
+                .find(|m| m.actor == attack.threat.target)
+                .unwrap();
+            if attack.outcome != DodgeOutcome::Pending {
+                if self.settings.dodge_drill.is_some()
+                    && !movement.local_action_active(member.actor)
+                {
+                    decisions.insert(member.actor, Some(NavigationGoal::Position(member.home)));
+                }
+                continue;
+            }
+            let actor = world.item(member.actor).ok_or(Error::InvalidWorld)?;
+            let body = actor.character_body.ok_or(Error::InvalidWorld)?;
+            if attack.reaction == DodgeReaction::Unnoticed && self.seconds < attack.deadline {
+                let noticed = tracks.iter().any(|t| {
+                    t.observer() == member.actor
+                        && t.target() == attack.threat.attacker
+                        && t.contact()
+                            .is_some_and(|c| c.focus >= 0.03 && c.attention >= t.notice_attention())
+                });
+                if noticed {
+                    let record = ObservationRecord::direct(
+                        member.actor,
+                        attack.threat.attacker,
+                        ProducerId(2),
+                        MessageId(self.tick),
+                        (self.seconds, self.seconds),
+                        Knowledge::Threat(attack.threat),
+                    )
+                    .map_err(|_| Error::InvalidInput)?;
+                    member
+                        .observations
+                        .run(Remember {
+                            key: Fact::Threat,
+                            record,
+                            expires_at: attack.deadline,
+                        })
+                        .map_err(|_| Error::InvalidInput)?;
+                    // Consume the same source-qualified memory contract as sightings/radio.
+                    let observed = member
+                        .observations
+                        .records()
+                        .find_map(|(key, r)| match r.payload() {
+                            Knowledge::Threat(t)
+                                if *key == Fact::Threat && t.id == attack.threat.id =>
+                            {
+                                Some(*t)
+                            }
+                            _ => None,
+                        })
+                        .ok_or(Error::InvalidWorld)?;
+                    self.dodge_stats.noticed += 1;
+                    attack.reaction = if self.seconds < member.dodge_ready_at {
+                        DodgeReaction::Cooldown
+                    } else if !settings.attempts(member.actor, observed.attacker, observed.id) {
+                        DodgeReaction::Hesitated
+                    } else {
+                        DodgeReaction::Waiting
+                    };
+                    attack.react_at = self.seconds + f64::from(settings.reaction_seconds);
+                }
+            }
+            if attack.reaction != DodgeReaction::Waiting {
+                continue;
+            }
+            if self.seconds >= attack.deadline {
+                attack.reaction = DodgeReaction::TooLate;
+                continue;
+            }
+            if self.seconds < attack.react_at {
+                continue;
+            }
+            member.dodge_ready_at = self.seconds + f64::from(settings.cooldown_seconds);
+            self.dodge_stats.attempts += 1;
+            let approach = attack.threat.impact - attack.threat.origin;
+            let length = approach.x.hypot(approach.y);
+            let side = if length > 0.001 {
+                Vec3::new(-approach.y / length, approach.x / length, 0.)
+            } else {
+                Vec3::new(1., 0., 0.)
+            };
+            attack.reaction = DodgeReaction::NoSpace;
+            for direction in [side, side.scaled(-1.)] {
+                let walk = io_world::walk_character(
+                    world,
+                    Some(member.actor),
+                    actor.transform.anchor,
+                    direction.scaled(settings.distance),
+                    body,
+                )
+                .map_err(|_| Error::InvalidWorld)?;
+                if walk.reached
+                    && !attack.threat.intersects(walk.position, body)
+                    && movement.evade(member.actor, walk.position, settings.action_seconds, world)
+                {
+                    attack.reaction = DodgeReaction::Dodging;
+                    break;
+                }
+            }
+        }
+        Ok(decisions)
+    }
+    /// Resolve after movement using the actual body, not the reaction roll or requested goal.
+    pub fn resolve_attacks(&mut self, world: &dyn WorldView) -> Result<(), Error> {
+        for attack in &mut self.attacks {
+            if attack.outcome != DodgeOutcome::Pending || self.seconds < attack.deadline {
+                continue;
+            }
+            let actor = world
+                .item(attack.threat.target)
+                .ok_or(Error::InvalidWorld)?;
+            let body = actor.character_body.ok_or(Error::InvalidWorld)?;
+            let hit = attack.threat.intersects(actor.transform.anchor, body);
+            attack.outcome = if hit {
+                self.dodge_stats.hits += 1;
+                DodgeOutcome::Hit
+            } else {
+                self.dodge_stats.escaped += 1;
+                DodgeOutcome::Escaped
+            };
+        }
+        Ok(())
     }
     pub fn log(&self) -> impl DoubleEndedIterator<Item = &String> {
         self.log.iter()
@@ -316,16 +595,20 @@ impl Battle {
         &mut self,
         world: &dyn WorldView,
         tracks: &[ObservationTrack],
-        movement: &TraversalService,
+        movement: &mut TraversalService,
         dt: f32,
     ) -> Result<BTreeMap<u64, Option<NavigationGoal>>, Error> {
         self.seconds += f64::from(dt);
         self.tick = self.tick.checked_add(1).ok_or(Error::InvalidInput)?;
         self.receive()?;
         let mut outgoing = Vec::new();
-        let mut decisions = BTreeMap::new();
+        let mut decisions = self.update_dodges(world, tracks, movement)?;
         let settings = &self.settings;
         for (index, m) in self.members.iter_mut().enumerate() {
+            if world.item(m.actor).and_then(|i| i.durability.as_ref()).is_some_and(|h| h.current() == 0) { continue; }
+            if self.settings.dodge_drill.is_some() || movement.local_action_active(m.actor) {
+                continue;
+            }
             let feedback = movement.actor(m.actor).ok_or(Error::InvalidWorld)?;
             let position = feedback.execution.position;
             let track = tracks

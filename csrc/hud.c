@@ -196,6 +196,11 @@ bool hud_draw(Hud *h,int width,int height){
         float x=fmaxf(4.f,width-panel_width-12.f),y=12.f;
         const uint32_t full[2]={UINT32_MAX,7};const float bg[4]={0.025f,0.04f,0.05f,0.90f};
         const float white[4]={0.94f,0.97f,1.f,1.f},yellow[4]={1.f,0.83f,0.2f,1.f},red[4]={1.f,0.38f,0.28f,1.f};
+        if(h->game.aim_crosshair){
+            float cx=h->game.aim_x,cy=h->game.aim_y;
+            quad(vertices,&count,cx-7.f,cy-1.f,14.f,2.f,full,white);
+            quad(vertices,&count,cx-1.f,cy-7.f,2.f,14.f,full,white);
+        }
         for(unsigned int i=0;i<h->game.meter_count && i<1024;i++){
             const IoWorldMeter *m=&h->game.meters[i];
             if(!isfinite(m->x)||!isfinite(m->y)||!isfinite(m->value)||!isfinite(m->width)||m->width<5.f ||

@@ -2,6 +2,8 @@
 //! Shared geometry types. This crate has no world, asset, or renderer dependencies.
 
 use std::ops::{Add, Sub};
+pub mod pose;
+pub mod stage;
 /// Root displacement policy for controller-driven versus authored animation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RootMotion {

@@ -69,6 +69,14 @@ impl View {
     }
 }
 pub struct App {
+    combat_camera: io_playground::combat_camera::CombatCamera,
+    last_combat_aim: Option<Option<io_playground::combat_camera::CombatAim>>,
+    last_weapon_held: bool,
+    last_weapon_moving: bool,
+    last_weapon_strafe: f32,
+    exploration_camera: Option<Camera>,
+    reaction_demo: Option<crate::reaction_demo::Presentation>,
+    joint_guides: Option<crate::joint_guides::JointGuides<'static>>,
     editor: Option<crate::editor::Editor>,
     game: crate::game::Game,
     game_target: Option<u64>,
@@ -132,7 +140,20 @@ impl App {
     }
     pub fn new() -> Result<Self, String> {
         let library = ModelLibrary::global().map_err(str::to_owned)?;
-        let world = crate::demo::world(library)?;
+        let (mut world, scene_reactions) = crate::demo::world_with_reactions(library)?;
+        let reaction_demo = if let Some(name) = std::env::var_os("IO_PHYSICAL_REACTIONS") {
+            if scene_reactions.is_some() {
+                return Err(
+                    "scene already configures physical reactions; omit --physical-reactions".into(),
+                );
+            }
+            let name = name
+                .to_str()
+                .ok_or("physical-reaction item name is not UTF-8")?;
+            Some(crate::reaction_demo::install(library, &mut world, name)?)
+        } else {
+            scene_reactions
+        };
         let config = &library.config;
         let mut camera = Camera::new(Vec3::new(
             config.origin[0] + config.camera.target[0],
@@ -153,14 +174,30 @@ impl App {
         {
             camera.track_rigs(rigs, world.interiors(), None, 0.);
         }
-        let follow = config
+        let mut follow = config
             .camera
             .follow
             .as_ref()
             .and_then(|name| config.items.iter().position(|i| &i.name == name));
+        if let Some(demo) = reaction_demo.as_ref().filter(|demo| !demo.is_crowd()) {
+            follow = world.items().iter().position(|i| i.id == demo.actor());
+            let item = world.item(demo.actor()).ok_or("reaction actor is absent")?;
+            camera.set_target(item.transform.anchor + Vec3::new(0., 0., 1.3));
+            camera.set_zoom(7.);
+        }
         let game = crate::demo::game(library, &world)?;
         let mut app = Self::with_world(world, camera, follow, library);
         app.game = game;
+        app.combat_camera.enabled = app.game.traversal().and_then(|t| t.combat()).is_some_and(|c| c.has_weapon());
+        app.reaction_demo = reaction_demo;
+        if let Some(name) = std::env::var_os("IO_JOINT_GUIDES") {
+            let name = name.to_str().ok_or("joint-guide item name is not UTF-8")?;
+            app.joint_guides = Some(crate::joint_guides::JointGuides::new(
+                library,
+                app.world(),
+                name,
+            )?);
+        }
         Ok(app)
     }
     pub(crate) fn with_world(
@@ -174,6 +211,14 @@ impl App {
             view.follow_offset = view.camera.target() - world.items()[id].transform.anchor;
         }
         Self {
+            reaction_demo: None,
+            combat_camera: Default::default(),
+            last_combat_aim: None,
+            last_weapon_held: false,
+            last_weapon_moving: false,
+            last_weapon_strafe: 0.,
+            exploration_camera: None,
+            joint_guides: None,
             editor: None,
             game: crate::game::Game::default(),
             game_target: None,
@@ -440,6 +485,26 @@ impl App {
     pub fn game(&self) -> &crate::game::Game {
         self.worker().map_or(&self.game, |w| &w.current.game)
     }
+    pub fn combat_aim_active(&self) -> bool {
+        self.combat_camera.enabled
+            && self.game().traversal().is_some_and(|t| t.combat().is_some())
+    }
+    pub fn pointer_aim_active(&self) -> bool {
+        self.combat_aim_active() && self.game().traversal().and_then(|t| t.combat()).is_some_and(|c| c.has_weapon())
+    }
+    pub fn combat_reticle(&self) -> Option<(f32, f32)> {
+        if !self.combat_aim_active() { return None; }
+        let traversal = self.game().traversal()?;
+        let index = self.world.items().iter().position(|i| i.id == traversal.player())?;
+        let item = &self.world.items()[index];
+        let alpha = if self.active_simulation.binary_search(&index).is_ok() {
+            self.timing.alpha(self.accumulator)
+        } else { 1. };
+        let local = traversal.combat()?.render_aim_offset(traversal.player(), alpha)?;
+        let (anchor, rotation) = item.render_pose(alpha);
+        let point = anchor + rotation.rotate(local);
+        self.camera(self.active_camera)?.project(point)
+    }
     pub fn controlled_actor(&self) -> Option<u64> {
         let game = self.game();
         let player = |id| {
@@ -481,8 +546,75 @@ impl App {
             return self.update_active_view(|view, _| view.camera.toggle_room_anchor());
         }
         if self.game().traversal().is_some() {
+            let weapon = self.game().traversal().and_then(|t| t.combat()).is_some_and(|c| c.has_weapon());
+            if kind == 17 { return true; }
+            if kind == 16 {
+                if slot > 1 { return false; }
+                let combo = weapon && self.combat_camera.enabled && slot == 1 && !self.combat_camera.rotation_held;
+                self.combat_camera.rotation_held = weapon && self.combat_camera.enabled && slot == 1;
+                if combo {
+                    let command = io_playground::Input::Combat(io_playground::combat::CombatInput::WeaponCombo);
+                    return match &mut self.world {
+                        Simulation::Inline(world) => self.game.playground_command(world, command).is_ok(),
+                        Simulation::Threaded(worker) => worker.submit_playground(command).is_ok(),
+                    };
+                }
+                return true;
+            }
+            // Weapon attacks are sampled as held input; a left-button down must
+            // not also trigger the separate punch policy or enable combat mode.
+            if weapon && kind == 7 { return true; }
+            if kind == 15 {
+                if slot > 1 { return false; }
+                if !weapon { return true; }
+                return self.combat_camera.point((slot == 1 && self.combat_camera.enabled).then_some((x,y)));
+            }
+            if kind == 14 || weapon && kind == 5 {
+                if !weapon { return true; }
+                let held = slot != 0 && self.combat_camera.enabled;
+                if kind == 14 && held == self.last_weapon_held { return true; }
+                let input = if kind == 5 { io_playground::combat::CombatInput::ToggleTrace }
+                    else if held {
+                        let (horizontal, distance) = match (self.combat_reticle(), self.camera(self.active_camera)) {
+                            (Some((x, y)), Some(camera)) => {
+                                let view = camera.view();
+                                let dx = (2. * x / view.width - 1.).clamp(-1., 1.);
+                                let dy = (1. - 2. * y / view.height).clamp(-1., 1.);
+                                (dx, (dx.hypot(dy) / 0.5).clamp(0., 1.))
+                            }
+                            _ => (0., 0.),
+                        };
+                        // Sideways movement takes precedence over the reticle's
+                        // side; distance from center still determines speed.
+                        let horizontal = if self.last_weapon_strafe.abs() > 0.01 { self.last_weapon_strafe } else { horizontal };
+                        io_playground::combat::CombatInput::WeaponAttack { horizontal, distance, moving: self.last_weapon_moving }
+                    } else { io_playground::combat::CombatInput::AttackHeld(false) };
+                let command = io_playground::Input::Combat(input);
+                let accepted = match &mut self.world {
+                    Simulation::Inline(world) => self.game.playground_command(world, command).is_ok(),
+                    Simulation::Threaded(worker) => worker.submit_playground(command).is_ok(),
+                };
+                if accepted && kind == 14 { self.last_weapon_held = held; }
+                return accepted;
+            }
+            if self.game().traversal().is_some_and(|t| t.combat().is_some()) && kind == 6 {
+                self.combat_camera.enabled = !self.combat_camera.enabled;
+                return true;
+            }
+            if self.game().traversal().is_some_and(|t| t.combat().is_some()) && (kind == 7 || kind == 3 && slot < 2) {
+                self.combat_camera.enabled = true;
+                let command = io_playground::Input::Combat(if kind == 3 && slot == 1 {
+                    io_playground::combat::CombatInput::Block
+                } else { io_playground::combat::CombatInput::Punch });
+                return match &mut self.world {
+                    Simulation::Inline(world) => self.game.playground_command(world, command).is_ok(),
+                    Simulation::Threaded(worker) => worker.submit_playground(command).is_ok(),
+                };
+            }
             let command = match kind {
                 2 => {
+                    self.last_weapon_moving = weapon && x.hypot(y) > 0.01;
+                    self.last_weapon_strafe = if weapon { x } else { 0. };
                     let Some(d) = self
                         .camera(self.active_camera)
                         .and_then(|c| c.ground_direction(x, y))
@@ -745,16 +877,68 @@ impl App {
         }
     }
     pub fn game_lines(&self) -> Vec<String> {
+        if let Some(demo) = &self.reaction_demo {
+            return demo.lines(&*self.world);
+        }
         use io_encounter::{AbilityEffect, CombatEvent, Phase};
         let game = self.game();
         if let Some(t) = game.traversal() {
+            if let Some(stats) = t.dodge_stats() {
+                let mut lines = vec![
+                    "DODGE LAB - IDLE / NOTICE / REACT / IMPACT".into(),
+                    "GOLD RING: LOCKED IMPACT AREA - ORB: ATTACK".into(),
+                    "TWO FINGERS ORBIT - PINCH ZOOM".into(),
+                    "WASD MOVES BLUE ATTACKER - ORANGE NPC REACTS".into(),
+                    format!(
+                        "ATTACKS {} NOTICED {} ATTEMPTS {}",
+                        stats.attacks, stats.noticed, stats.attempts
+                    ),
+                    format!(
+                        "ESCAPED {} HIT {} - NO HEALTH DAMAGE",
+                        stats.escaped, stats.hits
+                    ),
+                ];
+                if let Some(d) = t.dodge_diagnostics().last() {
+                    lines.push(format!(
+                        "ATTACK {} - CHANCE {:.0} PCT",
+                        d.threat.id,
+                        d.chance * 100.
+                    ));
+                    lines.push(format!(
+                        "REACTION {:?} - IMPACT IN {:.2}S",
+                        d.reaction, d.remaining
+                    ));
+                    lines.push(format!("RESULT {:?}", d.outcome));
+                } else {
+                    lines.push("IDLE - WAITING FOR NEXT TELEGRAPH".into());
+                }
+                lines.push("ONE ROLL PER NOTICED ATTACK - NOT PER FRAME".into());
+                return lines;
+            }
             let squad = t.battle_diagnostics();
+            if t.combat().is_some_and(|c| c.has_weapon()) {
+                return vec!["SWORD HANDLING LAB".into(), "LEFT: SWING - DOUBLE LEFT: THRUST - RIGHT: COMBO / TURN".into(),
+                    "RELEASE TO INTERRUPT / GUARD - WASD MOVE - PINCH ZOOM".into(), "A / D: SWING SIDE - RETICLE: SPEED".into()];
+            }
             if !squad.is_empty() {
                 let mut lines = vec![
                     "DUNGEON SQUAD - DETECTION / PREPARATION / CHASE".into(),
                     "WASD MOVE - SHIFT HIDE LOW - SPACE JUMP".into(),
                     "TWO FINGERS ORBIT - PINCH ZOOM - ROUTES ON".into(),
                 ];
+                if let Some(combat) = t.combat() {
+                    if self.combat_aim_active() {
+                        lines[2] = "DRAG AIMS - FAR DRAG TURNS BODY - PINCH ZOOMS".into();
+                    }
+                    lines.push("1 / CLICK PUNCH ALONG AIM - 2 BLOCK - C COMBAT VIEW".into());
+                    lines.push(format!("HEALTH RESETS {} - LOWER HP: SOFTER RECOIL", combat.resets));
+                    for id in combat.actors() {
+                        if let Some(hp) = self.world().item(id).and_then(|i| i.durability.as_ref()) {
+                            lines.push(format!("{} {} HP {}/{}", if id == t.player() { "PLAYER" } else { "NPC" }, id, hp.current(), hp.maximum()));
+                        }
+                    }
+                    if let Some((id,damage,blocked)) = combat.last_hit { lines.push(format!("LAST HIT {id}: -{damage} {}", if blocked { "BLOCKED" } else { "" })); }
+                }
                 for npc in &squad {
                     let attention = t
                         .observations()
@@ -776,7 +960,7 @@ impl App {
                     ));
                 }
                 lines.push(format!(
-                    "REPORTS {} - ATTACK READY ONLY / NO DAMAGE",
+                    "SQUAD RADIO REPORTS {}",
                     t.battle_reports()
                 ));
                 lines.extend(t.battle_log());
@@ -1155,6 +1339,9 @@ impl App {
                 true
             }
             Action::Orbit { yaw, pitch } => {
+                if self.combat_aim_active() {
+                    return self.combat_camera.drag(-yaw, -pitch);
+                }
                 let view = self.cameras.get_mut(&self.active_camera).unwrap();
                 let exclude = view.follow.map(|i| self.world.items()[i].id);
                 let changed = view.camera.orbit_around(&*self.world, exclude, yaw, pitch);
@@ -1226,7 +1413,7 @@ impl App {
                     .query(view.camera.target(), view.camera.render_distance())
                 {
                     let item = &self.world.items()[id];
-                    if item.needs_simulation()
+                    if (item.needs_simulation() || world.pose(item.id).is_some())
                         && item
                             .visibility_bounds()
                             .within_radius(view.camera.target(), view.camera.render_distance())
@@ -1254,6 +1441,60 @@ impl App {
         }
         if !seconds.is_finite() || seconds < 0. || (seconds == 0. && self.worker().is_none()) {
             return;
+        }
+        if self.game().traversal().is_some_and(|t| t.combat().is_some()) {
+            use io_game::stage::Stage;
+            if self.combat_camera.enabled && self.exploration_camera.is_none() {
+                self.exploration_camera = self.camera(self.active_camera).cloned();
+                self.combat_camera.reset_aim();
+            } else if !self.combat_camera.enabled {
+                if let Some(mut saved) = self.exploration_camera.take() {
+                    if let Some(view) = self.cameras.get_mut(&self.active_camera) {
+                        saved.set_target(view.camera.target());
+                        view.camera = saved;
+                        view.dirty = true;
+                    }
+                    self.combat_camera = Default::default();
+                }
+            }
+            if let Ok(adjustment) = self.combat_camera.run(seconds) {
+                if let Some(view) = self.cameras.get_mut(&self.active_camera) {
+                    if adjustment.zoom_steps.abs() > 1e-6 {
+                        view.camera.zoom_by(adjustment.zoom_steps);
+                        view.dirty = true;
+                    }
+                }
+            }
+            let heading = self.game().traversal().and_then(|t| self.world.item(t.player())).map(|item| {
+                let forward = item.transform.rotation.rotate(Vec3::new(0., -1., 0.));
+                forward.x.atan2(-forward.y)
+            });
+            let aim = if self.combat_camera.enabled {
+                heading.map(|heading| {
+                    if self.pointer_aim_active() {
+                        self.combat_camera.aim_with_rotation(heading, seconds, self.combat_camera.rotation_held)
+                    } else {
+                        self.combat_camera.aim(heading, seconds)
+                    }
+                })
+            } else { None };
+            if let (Some(heading), true) = (heading, self.combat_camera.enabled) {
+                if let Some(view) = self.cameras.get_mut(&self.active_camera) {
+                    let (yaw, pitch, _) = view.camera.capture_rig();
+                    let (yaw, pitch) = self.combat_camera.follow(heading, yaw.to_radians(), pitch.to_radians(), seconds);
+                    view.camera.orbit(yaw, pitch);
+                    view.dirty = true;
+                }
+            }
+            let command = io_playground::Input::Combat(io_playground::combat::CombatInput::Aim(aim));
+            if self.last_combat_aim != Some(aim) {
+                let sent = match &mut self.world {
+                    Simulation::Inline(world) => self.game.playground_command(world, command).is_ok(),
+                    Simulation::Threaded(worker) => worker.submit_playground(command).is_ok(),
+                };
+                // Retry a full worker queue; do not resend unchanged aim each render frame.
+                if sent { self.last_combat_aim = Some(aim); }
+            }
         }
         if self.simulation_dirty && self.worker().is_some() {
             let regions = self.regions();
@@ -1313,7 +1554,10 @@ impl App {
         let alpha = self.timing.alpha(self.accumulator);
         let interpolating = self.active_simulation.iter().any(|&id| {
             let item = &self.world.items()[id];
-            item.motion.is_some() || item.animation.is_some() || item.interpolates_pose()
+            item.motion.is_some()
+                || item.animation.is_some()
+                || self.world.pose(item.id).is_some()
+                || item.interpolates_pose()
         });
         for view in self.cameras.values_mut() {
             view.dirty |= view.camera.advance(seconds);
@@ -1389,6 +1633,12 @@ impl App {
         self.last_alpha = alpha;
     }
     pub fn frame(&mut self, id: CameraId) -> Option<&Frame> {
+        let weapon_trace = self.game().traversal().and_then(|t| t.combat()).map(|c| c.weapon_trace()).unwrap_or_default();
+        let threats = self
+            .game()
+            .traversal()
+            .map(|t| t.dodge_diagnostics())
+            .unwrap_or_default();
         let routes = self
             .game()
             .traversal()
@@ -1417,6 +1667,32 @@ impl App {
                 return None;
             }
             view.world_revision = Some(self.world.revision());
+            view.frame.grid.extend(weapon_trace);
+            for threat in &threats {
+                let center = threat.threat.impact + Vec3::new(0., 0., 0.06);
+                let radius = threat.threat.radius;
+                for i in 0..48 {
+                    let a = i as f32 * std::f32::consts::TAU / 48.;
+                    let b = (i + 1) as f32 * std::f32::consts::TAU / 48.;
+                    view.frame.grid.extend([
+                        center + Vec3::new(a.cos() * radius, a.sin() * radius, 0.),
+                        center + Vec3::new(b.cos() * radius, b.sin() * radius, 0.),
+                    ]);
+                }
+            }
+            if let Some(guides) = &mut self.joint_guides {
+                if let Err(error) =
+                    guides.append(&*self.world, self.timing.seconds(), &mut view.frame)
+                {
+                    eprintln!("Joint guides rejected: {error}");
+                    self.joint_guides = None;
+                }
+            }
+            if let Some(demo) = &mut self.reaction_demo {
+                if let Err(error) = demo.append(&*self.world, &mut view.frame) {
+                    eprintln!("Reaction visualization rejected: {error}");
+                }
+            }
             if !routes.is_empty() {
                 // Local executable suggestions are yellow; coarse routes retain cyan/orange.
                 for d in routes.iter().take(256) {
@@ -1675,7 +1951,8 @@ mod tests {
         let animation = second.animation.as_mut().unwrap();
         animation.seek(0.25).unwrap();
         items.push(second);
-        let world = World::new(io_world::Space::new(Vec3::new(10000., 10000., 256.)), items);
+        let mut world = World::new(io_world::Space::new(Vec3::new(10000., 10000., 256.)), items);
+        library.bind_clip_animations(&mut world).unwrap();
         let mut app = App::with_world(
             world,
             Camera::new(Vec3::new(5000., 5000., 0.)),

@@ -115,6 +115,29 @@ impl<D: TraversalExecutor> Movement<D> {
             .find(|c| c.feedback.ticket.actor == actor)
             .map(|c| &c.executor)
     }
+    /// Temporarily execute a plugin-defined local action. Keeps the objective/ticket;
+    /// completion, blockage or timeout replans it from the new pose. Replace/Cancel
+    /// explicitly terminate the interruption. No second executor or search is created.
+    pub fn interrupt(
+        &mut self,
+        ticket: NavigationTicket,
+        step: navigation::Waypoint<<D::Routes as RouteProvider>::Action>,
+        seconds: f32,
+        world: &dyn WorldView,
+    ) -> Result<(), NavigationError> {
+        self.actors
+            .iter_mut()
+            .find(|c| c.feedback.ticket.actor == ticket.actor)
+            .ok_or(NavigationError::UnknownActor)?
+            .interrupt(ticket, step, seconds, world)?;
+        self.planner.cancel(ticket.actor);
+        Ok(())
+    }
+    pub fn local_action_active(&self, actor: u64) -> bool {
+        self.actors
+            .iter()
+            .any(|c| c.feedback.ticket.actor == actor && c.local_action.is_some())
+    }
     pub fn actor(&self, actor: u64) -> Option<ActorFeedback<D::Feedback>> {
         self.actors
             .iter()

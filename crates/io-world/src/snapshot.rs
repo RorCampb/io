@@ -5,6 +5,12 @@ use std::collections::HashMap;
 
 /// Common read-only surface for synchronous worlds and immutable publications.
 pub trait WorldView {
+    fn pose(&self, _item: u64) -> Option<&crate::PosePublication> {
+        None
+    }
+    fn animation_error(&self) -> Option<&(u64, io_types::pose::PoseError)> {
+        None
+    }
     /// Custom world adapters can omit this; perception then resamples conservatively.
     fn changes(&self) -> Option<&crate::ChangeLog> {
         None
@@ -36,6 +42,8 @@ pub trait WorldView {
 
 /// Owned item/spatial data only: no solver caches, meshes, or mutable world access.
 pub struct WorldSnapshot {
+    pub(crate) poses: HashMap<u64, crate::PosePublication>,
+    pub(crate) animation_error: Option<(u64, io_types::pose::PoseError)>,
     pub(crate) changes: std::sync::Arc<crate::ChangeLog>,
     pub(crate) interiors: std::sync::Arc<[crate::Interior]>,
     pub(crate) portals: std::sync::Arc<[crate::Portal]>,
@@ -53,6 +61,12 @@ pub struct WorldSnapshot {
 }
 
 impl WorldView for WorldSnapshot {
+    fn pose(&self, item: u64) -> Option<&crate::PosePublication> {
+        self.poses.get(&item)
+    }
+    fn animation_error(&self) -> Option<&(u64, io_types::pose::PoseError)> {
+        self.animation_error.as_ref()
+    }
     fn changes(&self) -> Option<&crate::ChangeLog> {
         Some(&self.changes)
     }
@@ -103,6 +117,12 @@ impl WorldView for WorldSnapshot {
 }
 
 impl WorldView for World {
+    fn pose(&self, item: u64) -> Option<&crate::PosePublication> {
+        self.pose(item)
+    }
+    fn animation_error(&self) -> Option<&(u64, io_types::pose::PoseError)> {
+        self.animation_error()
+    }
     fn changes(&self) -> Option<&crate::ChangeLog> {
         Some(self.changes())
     }

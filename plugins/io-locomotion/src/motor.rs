@@ -87,6 +87,7 @@ pub struct Motor {
     planned: Option<Box<PlannedMotion>>,
     progress: Progress,
     direction: Vec3,
+    facing: Option<f32>,
     crouch_intent: bool,
     jump_intent: bool,
     crouched: bool,
@@ -121,6 +122,7 @@ impl Motor {
             planned: None,
             progress: Progress::Running,
             direction: Vec3::default(),
+            facing: None,
             crouch_intent: false,
             jump_intent: false,
             crouched: false,
@@ -263,6 +265,15 @@ impl Motor {
         }
         Ok(())
     }
+    /// Optional facing intent independent of translation (for aiming or strafing).
+    pub fn face(&mut self, direction: Option<Vec3>) -> Result<(), Error> {
+        self.facing = match direction {
+            Some(d) if d.finite() && d.x.hypot(d.y) > 1e-5 => Some(d.x.atan2(-d.y)),
+            Some(_) => return Err(Error::InvalidInput),
+            None => None,
+        };
+        Ok(())
+    }
     pub fn update<E>(
         &mut self,
         w: &mut PluginWorld<E>,
@@ -390,8 +401,8 @@ impl Motor {
         }
         let displacement = movement.position - start;
         let moving = displacement.x.hypot(displacement.y) > 0.0001;
-        if moving {
-            let target = displacement.x.atan2(-displacement.y);
+        if moving || self.facing.is_some() {
+            let target = self.facing.unwrap_or_else(|| displacement.x.atan2(-displacement.y));
             let error = (target - self.yaw + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;

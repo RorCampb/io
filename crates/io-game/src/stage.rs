@@ -3,20 +3,7 @@
 /// A developer defines the request, result, failure and any borrowed context.
 /// Input is generic so outputs can retain the input's lifetime without copying.
 /// No Send/Sync requirement is imposed; worker boundaries enforce those separately.
-pub trait Stage<Input> {
-    type Output;
-    type Error;
-
-    fn run(&mut self, input: Input) -> Result<Self::Output, Self::Error>;
-
-    fn then<Next>(self, next: Next) -> Then<Self, Next>
-    where
-        Self: Sized,
-        Next: Stage<Self::Output, Error = Self::Error>,
-    {
-        Then(self, next)
-    }
-}
+pub use io_types::stage::Stage;
 
 /// Only compatible result/request types and explicit common errors compose.
 ///
@@ -36,21 +23,7 @@ pub trait Stage<Input> {
 /// }
 /// let _ = Number.then(Text); // u32 is not Text's input contract
 /// ```
-pub struct Then<A, B>(pub A, pub B);
-
-impl<Input, A, B> Stage<Input> for Then<A, B>
-where
-    A: Stage<Input>,
-    B: Stage<A::Output, Error = A::Error>,
-{
-    type Output = B::Output;
-    type Error = A::Error;
-
-    fn run(&mut self, input: Input) -> Result<Self::Output, Self::Error> {
-        let result = self.0.run(input)?;
-        self.1.run(result)
-    }
-}
+pub use io_types::stage::Then;
 
 #[cfg(test)]
 mod tests {

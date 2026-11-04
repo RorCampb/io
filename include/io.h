@@ -77,9 +77,10 @@ typedef struct IoGameView {
     uint32_t enabled,free_movement,line_count,damage_count;
     char lines[12][64];
     IoDamageText damage[16];
-    uint32_t projectile_count,reserved;
+    uint32_t projectile_count,aim_crosshair;
+    float aim_x,aim_y;
     IoProjectileView projectiles[4];
-    uint32_t meter_count,meter_reserved;
+    uint32_t meter_count,pointer_aim;
     IoWorldMeter meters[1024];
 } IoGameView;
 typedef struct IoGameAction { uint32_t kind,slot; float x,y; } IoGameAction;
@@ -88,6 +89,9 @@ bool io_app_game_view(const IoApp *app,IoGameView *out);
 /* 1 start, 2 screen move(x,y), 3 select ability(slot), 4 pass, 5 target, 6 player,
    7 click target(logical x,y), 8 orbit, 9 talk, 10 recruit, 11 map toggle.
    Traversal mode: 4 jump, 12 held crouch (slot=0/1). Other modes ignore crouch.
+   Weapon playground: 14 held left-button attack, 16 held right-button rotation
+   (slot=0/1), 5 blade trace toggle.
+   15 normalized pointer aim (x,y in [-1,1], right/down positive; slot=0 clears).
    Selection does not execute attacks. Exploration actions require that plugin.
    Worker mode returns queue acceptance; rules are validated on the worker. */
 bool io_app_game_action(IoApp *app,uint32_t kind,uint32_t slot,float x,float y);

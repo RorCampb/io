@@ -39,6 +39,25 @@ pub trait TraversalExecutor: Clone + Debug + Send + Sync + 'static {
     /// Optional plugin response to a leased navigation hint. The engine assigns
     /// no movement semantics; Routine clears an expired or replaced hint.
     fn navigation_priority(&mut self, _priority: crate::NavigationPriority) {}
+    /// Opt-in bounded local actions use this same executor, without a route search.
+    /// Admission must be read-only; execution must still check live physical limits.
+    fn validate_local_action(
+        &self,
+        _world: &dyn WorldView,
+        _step: Waypoint<<Self::Routes as RouteProvider>::Action>,
+    ) -> Result<(), Error> {
+        Err(Error::InvalidInput)
+    }
+    fn execute_local<E>(
+        &mut self,
+        _world: &mut PluginWorld<E>,
+        _step: Waypoint<<Self::Routes as RouteProvider>::Action>,
+        _seconds: f32,
+        _navigation: &mut Navigation<Self::Routes>,
+        _agent: &Agent<Self::Routes>,
+    ) -> Result<Execution<Self::Feedback, Self::Event>, Error> {
+        Err(Error::InvalidInput)
+    }
     /// Called for a newly selected target/action, before execute. Continuous
     /// look-ahead targets can change frequently; only hold action-specific state here.
     fn begin<E>(

@@ -94,7 +94,7 @@ pub fn select_active(world: &World, regions: &[Region]) -> Vec<usize> {
         }
         for id in world.query(region.center, region.radius) {
             let item = &world.items()[id];
-            if item.needs_simulation()
+            if (item.needs_simulation() || world.pose(item.id).is_some())
                 && item
                     .visibility_bounds()
                     .within_radius(region.center, region.radius)

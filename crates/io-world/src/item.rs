@@ -8,6 +8,7 @@ use io_types::{Bounds, Rotation, Vec3};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Item {
     pub id: u64,
+    pub joint_attachment: Option<std::sync::Arc<crate::JointAttachment>>,
     /// Upright body geometry and traversal limits, present even while airborne.
     pub character_body: Option<crate::CharacterBody>,
     pub transform: Transform,
@@ -27,6 +28,9 @@ impl Item {
             return Err("item ID must be nonzero".into());
         }
         self.transform.validate()?;
+        if self.joint_attachment.is_some() && (self.physics_body.is_some() || self.collider.is_some() || self.character_body.is_some() || self.motion.is_some()) {
+            return Err("joint attachment owns the Item transform exclusively".into());
+        }
         if let Some(motor) = self.character_body {
             motor.validate()?;
             if self.physics_body.is_some() || self.motion.is_some() {
@@ -168,7 +172,7 @@ impl Item {
             .map_or(self.occupancy.local_bounds, |r| {
                 r.local_bounds.union(self.occupancy.local_bounds)
             });
-        if self.motion.is_none() && self.physics_body.is_none() && self.character_body.is_none() {
+        if self.motion.is_none() && self.physics_body.is_none() && self.character_body.is_none() && self.joint_attachment.is_none() {
             return self.transform.bounds(b);
         }
         let t = &self.transform;

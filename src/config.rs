@@ -7,6 +7,7 @@ use std::path::Path;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SceneConfig {
+    pub physical_reactions: Option<crate::reaction_demo::Definition>,
     #[serde(default)]
     pub interiors: Vec<InteriorConfig>,
     #[serde(default)]
@@ -132,6 +133,9 @@ impl SceneConfig {
         Ok(scene)
     }
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(definition) = &self.physical_reactions {
+            definition.validate()?;
+        }
         if let Some(rigs) = &self.camera.rigs {
             rigs.validate(
                 &self

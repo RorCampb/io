@@ -10,6 +10,263 @@ use io_world::{
 fn fixture() -> (World, Movement) {
     fixture_with_obstacles(vec![])
 }
+
+#[derive(Clone, Debug)]
+struct LocalActionGame {
+    movement: Movement,
+    accepted: bool,
+}
+#[derive(Clone, Copy, Debug)]
+enum LocalActionCommand {
+    Navigation(NavigationRequest),
+    Interrupt {
+        ticket: NavigationTicket,
+        target: Vec3,
+        seconds: f32,
+    },
+}
+impl GamePlugin for LocalActionGame {
+    type Command = LocalActionCommand;
+    type Event = ();
+    type Error = Error;
+    fn info(&self) -> PluginInfo {
+        PluginInfo {
+            id: "local-action-contract-test",
+            version: 1,
+        }
+    }
+    fn validate(&self, world: &dyn WorldView) -> Result<(), Error> {
+        self.movement.validate(world)
+    }
+    fn active_items(&self) -> Vec<u64> {
+        self.movement.active_items()
+    }
+    fn command(
+        &mut self,
+        world: &mut PluginWorld<()>,
+        command: Self::Command,
+    ) -> Result<(), Error> {
+        self.accepted = match command {
+            LocalActionCommand::Navigation(request) => self
+                .movement
+                .request(Envelope::new(MessageId(1), request))
+                .payload
+                .is_ok(),
+            LocalActionCommand::Interrupt {
+                ticket,
+                target,
+                seconds,
+            } => self
+                .movement
+                .interrupt(
+                    ticket,
+                    io_traversal::navigation::Waypoint {
+                        position: target,
+                        action: surface::Action::Walk,
+                    },
+                    seconds,
+                    world,
+                )
+                .is_ok(),
+        };
+        Ok(())
+    }
+    fn before_step(&mut self, world: &mut PluginWorld<()>, tick: Tick) -> Result<(), Error> {
+        self.movement.before_step(world, tick.seconds())
+    }
+    fn update(&mut self, world: &mut PluginWorld<()>, tick: Tick) -> Result<(), Error> {
+        self.movement.update(world, tick.seconds())?;
+        Ok(())
+    }
+}
+fn local_game(obstacles: Vec<Item>) -> (World, Session<LocalActionGame>) {
+    let (mut world, movement) = fixture_with_obstacles(obstacles);
+    let mut game = Session::register(
+        LocalActionGame {
+            movement,
+            accepted: false,
+        },
+        &world,
+    )
+    .unwrap();
+    game.step(&mut world, &[], 1. / 60.).unwrap();
+    (world, game)
+}
+
+#[test]
+fn local_action_preserves_ticket_and_resumes_original_objective_without_searching_during_action() {
+    let (mut world, mut game) = local_game(vec![]);
+    game.command(
+        &mut world,
+        LocalActionCommand::Navigation(NavigationRequest::Start {
+            actor: 1,
+            goal: NavigationGoal::Position(Vec3::new(4., 0., 0.)),
+        }),
+    )
+    .unwrap();
+    for _ in 0..30 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    let ticket = game.movement.actor(1).unwrap().ticket;
+    let target = world.item(1).unwrap().transform.anchor + Vec3::new(0., 1.4, 0.);
+    game.command(
+        &mut world,
+        LocalActionCommand::Interrupt {
+            ticket,
+            target,
+            seconds: 1.5,
+        },
+    )
+    .unwrap();
+    assert!(game.accepted);
+    let before = game.movement.stats().expanded;
+    for _ in 0..100 {
+        if !game.movement.local_action_active(1) {
+            break;
+        }
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+        assert_eq!(game.movement.actor(1).unwrap().ticket, ticket);
+        assert_eq!(game.movement.stats().expanded, before);
+    }
+    assert!(!game.movement.local_action_active(1));
+    assert!(world.item(1).unwrap().transform.anchor.y > 1.3);
+    for _ in 0..400 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    assert_eq!(
+        game.movement.actor(1).unwrap().status,
+        NavigationStatus::Arrived
+    );
+    assert_eq!(game.movement.actor(1).unwrap().ticket, ticket);
+    let position = world.item(1).unwrap().transform.anchor;
+    assert!((position - Vec3::new(4., 0., 0.)).dot(position - Vec3::new(4., 0., 0.)) < 0.02);
+}
+
+#[test]
+fn local_action_rejects_invalid_or_overlapping_requests_and_expires_without_an_objective() {
+    let (mut world, mut game) = local_game(vec![]);
+    let ticket = game.movement.actor(1).unwrap().ticket;
+    for (t, target, seconds) in [
+        (
+            NavigationTicket {
+                revision: ticket.revision + 1,
+                ..ticket
+            },
+            Vec3::new(1., 0., 0.),
+            1.,
+        ),
+        (ticket, Vec3::new(f32::NAN, 0., 0.), 1.),
+        (ticket, Vec3::new(1., 0., 0.), f32::NAN),
+        (ticket, Vec3::new(5., 0., 0.), 1.),
+    ] {
+        game.command(
+            &mut world,
+            LocalActionCommand::Interrupt {
+                ticket: t,
+                target,
+                seconds,
+            },
+        )
+        .unwrap();
+        assert!(!game.accepted);
+        assert_eq!(game.movement.actor(1).unwrap().ticket, ticket);
+    }
+    let command = LocalActionCommand::Interrupt {
+        ticket,
+        target: Vec3::new(3., 0., 0.),
+        seconds: 0.1,
+    };
+    game.command(&mut world, command).unwrap();
+    assert!(game.accepted);
+    game.command(&mut world, command).unwrap();
+    assert!(!game.accepted);
+    for _ in 0..12 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    assert!(!game.movement.local_action_active(1));
+    assert_eq!(
+        game.movement.actor(1).unwrap().status,
+        NavigationStatus::Idle
+    );
+    let stopped = world.item(1).unwrap().transform.anchor;
+    assert!(stopped.x > 0. && stopped.x < 0.3);
+    for _ in 0..60 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    let delta = world.item(1).unwrap().transform.anchor - stopped;
+    assert!(delta.dot(delta) < 1e-12);
+}
+
+#[test]
+fn local_action_cancel_is_immediate_and_clones_do_not_share_progress() {
+    let (mut world, mut game) = local_game(vec![]);
+    let ticket = game.movement.actor(1).unwrap().ticket;
+    game.command(
+        &mut world,
+        LocalActionCommand::Interrupt {
+            ticket,
+            target: Vec3::new(1., 0., 0.),
+            seconds: 1.,
+        },
+    )
+    .unwrap();
+    let mut clone = game.clone();
+    let (mut clone_world, _) = fixture();
+    game.command(
+        &mut world,
+        LocalActionCommand::Navigation(NavigationRequest::Cancel { ticket }),
+    )
+    .unwrap();
+    assert!(game.accepted);
+    assert!(!game.movement.local_action_active(1));
+    assert!(clone.movement.local_action_active(1));
+    for _ in 0..60 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+        clone.step(&mut clone_world, &[], 1. / 60.).unwrap();
+    }
+    let position = world.item(1).unwrap().transform.anchor;
+    assert!(position.dot(position) < 1e-12);
+    assert!(clone_world.item(1).unwrap().transform.anchor.x > 0.9);
+}
+
+#[test]
+fn local_action_rechecks_collisions_after_admission() {
+    let mut blocker = wall(Vec3::new(7., 0., 1.), Vec3::new(0.2, 2., 1.));
+    blocker.physics_body = Some(PhysicsBody::new(BodyKind::Kinematic));
+    let id = blocker.id;
+    let (mut world, mut game) = local_game(vec![blocker]);
+    let ticket = game.movement.actor(1).unwrap().ticket;
+    game.command(
+        &mut world,
+        LocalActionCommand::Interrupt {
+            ticket,
+            target: Vec3::new(2., 0., 0.),
+            seconds: 2.,
+        },
+    )
+    .unwrap();
+    assert!(game.accepted);
+    assert_eq!(
+        world.apply_command(io_world::WorldCommand::SetKinematicTarget {
+            target: id,
+            anchor: Vec3::new(1., 0., 1.),
+            rotation: Default::default(),
+        }),
+        io_world::CommandOutcome::Applied
+    );
+    for _ in 0..130 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    let position = world.item(1).unwrap().transform.anchor;
+    assert!(position.x <= 0.451, "crossed live wall at {position:?}");
+    assert!(!game.movement.local_action_active(1));
+    assert!(io_world::character_fits(
+        &world,
+        1,
+        position,
+        world.item(1).unwrap().character_body.unwrap()
+    ));
+}
 fn fixture_with_obstacles(obstacles: Vec<Item>) -> (World, Movement) {
     let hero = Item {
         id: 1,
