@@ -110,6 +110,63 @@ fn centered_impulse_scales_with_mass_and_off_center_impulse_spins() {
     assert!(!w.set_pose(1, Vec3::default(), 0.));
     assert_eq!(w.items()[0], saved);
 }
+
+#[test]
+fn persistent_body_lookup_survives_attachment_before_existing_body() {
+    let first = Item {
+        id: 90,
+        ..Item::default()
+    };
+    let mut moving = sphere(7, 10.);
+    moving.transform.anchor.x = 20.;
+    let mut w = world(vec![first, moving]);
+    w.set_physics_settings(PhysicsSettings {
+        gravity: Vec3::default(),
+        ..PhysicsSettings::default()
+    })
+    .unwrap();
+    assert!(w.apply_impulse(7, Vec3::new(1., 0., 0.), Vec3::new(20., 0., 10.)));
+    advance(&mut w, 2);
+    let old_velocity = w.item(7).unwrap().physics_body.as_ref().unwrap().velocity;
+    let old_position = w.item(7).unwrap().transform.anchor;
+    w.attach_dynamic_body(
+        90,
+        PhysicsBody::new(BodyKind::Dynamic),
+        Collider::new(ColliderShape::Sphere { radius: 0.5 }),
+        Vec3::new(0., 2., 0.),
+        Vec3::default(),
+    )
+    .unwrap();
+    assert_eq!(w.physics_indices(), &[0, 1]);
+    assert!(w.apply_impulse(7, Vec3::new(1., 0., 0.), old_position));
+    assert!(w.set_gravity_scale(90, 0.5));
+    assert!(!w.apply_impulse(999, Vec3::default(), Vec3::default()));
+    assert_eq!(
+        w.item(7).unwrap().physics_body.as_ref().unwrap().velocity.x,
+        old_velocity.x + 1.
+    );
+    advance(&mut w, 2);
+    assert!(w.item(7).unwrap().transform.anchor.x > old_position.x);
+    assert!(w.item(90).unwrap().transform.anchor.y > 0.);
+    assert_eq!(
+        w.item(90)
+            .unwrap()
+            .physics_body
+            .as_ref()
+            .unwrap()
+            .gravity_scale,
+        0.5
+    );
+    assert_eq!(
+        w.item(7)
+            .unwrap()
+            .physics_body
+            .as_ref()
+            .unwrap()
+            .gravity_scale,
+        1.
+    );
+}
 #[test]
 fn four_box_stack_remains_standing() {
     let mut items = vec![ground()];
@@ -231,18 +288,36 @@ fn rotation_preserves_offset_center_of_mass_and_visual_scale_does_not_scale_coll
 
 #[test]
 fn unsupported_result_pauses_physics_without_committing_partial_poses() {
-    let mut a = sphere(1, 10.);
-    a.physics_body.as_mut().unwrap().velocity.x = 1.;
-    let mut b = sphere(2, 10.);
-    b.transform.anchor.x = 999999.;
-    b.physics_body.as_mut().unwrap().velocity.x = 1000.;
-    let mut w = world(vec![a, b]);
-    let before: Vec<_> = w.items().iter().map(|i| i.transform).collect();
-    w.simulate(&[], 1. / 30.);
-    assert!(w.physics_error().is_some());
-    assert!(w.contacts().is_empty());
-    for (item, transform) in w.items().iter().zip(before) {
-        assert_eq!(item.transform, transform);
+    for solver in [SolverMode::Pgs, SolverMode::Tgs] {
+        let mut a = sphere(1, 10.);
+        a.physics_body.as_mut().unwrap().velocity.x = 1.;
+        let mut b = sphere(2, 10.);
+        b.transform.anchor.x = 999999.;
+        b.physics_body.as_mut().unwrap().velocity.x = 1000.;
+        let mut w = world(vec![a, b]);
+        w.set_physics_settings(PhysicsSettings {
+            solver,
+            ..PhysicsSettings::default()
+        })
+        .unwrap();
+        let before = w.items().to_vec();
+        w.simulate(&[], 1. / 30.);
+        assert!(w.physics_error().is_some());
+        assert!(w.contacts().is_empty());
+        for (item, previous) in w.items().iter().zip(&before) {
+            assert_eq!(item.transform, previous.transform);
+            assert_eq!(item.physics_body, previous.physics_body);
+        }
+
+        // Impulses access the persistent records even while physics is paused.
+        // Verify the records were rebuilt, including velocities changed during
+        // the failed solve, and that the item-to-body lookup still works.
+        assert!(w.apply_impulse(1, Vec3::new(1., 0., 0.), Vec3::new(0., 0., 10.)));
+        let state = w.item(1).unwrap().physics_body.as_ref().unwrap();
+        assert_eq!(state.velocity, Vec3::new(2., 0., 0.));
+        assert_eq!(state.angular_velocity, Vec3::default());
+        assert!(w.apply_impulse(2, Vec3::new(1., 0., 0.), Vec3::new(999999., 0., 10.)));
+        assert_eq!(w.item(2).unwrap().physics_body.as_ref().unwrap().velocity.x, 1001.);
     }
 }
 

@@ -5,7 +5,7 @@ make release
 ./build/release/io --scene assets/dungeon/weapon-lab.json
 ```
 
-One actor, a placeholder sword, an orange strike post, and a flat floor. Combat
+One actor, a placeholder sword, an orange stack of five rigid blocks, and a flat floor. Combat
 camera starts enabled. **Hold left mouse to perform one swing; release early to
 interrupt into guard.** On press, the position of the displayed reticle relative
 to the center of the screen selects the swing: left requests a leftward swing,
@@ -50,6 +50,11 @@ existing bounded motion controller; the arm solver and collision response then
 adjust the right arm and blade. The off hand follows the imported animation and is
 not constrained to the grip after a collision. The two slash files move the hands
 independently, whereas the supplied idle has a two-handed guard.
+
+Swing impacts push dynamic bodies along the blade's contact motion. The impulse
+is zero at the beginning and end of a swing and peaks halfway through; moving
+swings have a higher peak than stationary swings. The stack can topple and its
+blocks collide with one another and the floor.
 
 Body recoil is composed before the weapon solver. At motion substeps of at most
 1/240s, the controller checks the proposed blade and sweeps overlapping padded

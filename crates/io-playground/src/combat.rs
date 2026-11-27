@@ -141,6 +141,24 @@ fn weapon_clip_progress(progress: f32) -> f32 {
     if p < 0.18 { p * (0.32 / 0.18) }
     else { 0.32 + (p - 0.18) * (0.68 / 0.82) }
 }
+fn swing_impulse(progress: f32, moving: bool) -> f32 {
+    let p = progress.clamp(0., 1.);
+    4. * p * (1. - p) * if moving { 14. } else { 6. }
+}
+#[cfg(test)]
+mod swing_force_tests {
+    use super::swing_impulse;
+    #[test]
+    fn force_peaks_halfway_and_moving_swings_hit_harder() {
+        for moving in [false, true] {
+            assert_eq!(swing_impulse(0., moving), 0.);
+            assert_eq!(swing_impulse(1., moving), 0.);
+            assert!(swing_impulse(0.5, moving) > swing_impulse(0.25, moving));
+            assert_eq!(swing_impulse(0.25, moving), swing_impulse(0.75, moving));
+        }
+        assert!(swing_impulse(0.5, true) > swing_impulse(0.5, false));
+    }
+}
 #[derive(Debug, Default)]
 struct Signal {
     attack_held: bool,
@@ -150,6 +168,8 @@ struct Signal {
     combo_until: Option<f64>,
     last_weapon_press: Option<f64>,
     thrust: Option<(f64, f64)>,
+    swing_force: Option<(f64, f64, bool)>,
+    weapon_impulse: Option<(u64, Vec3, Vec3)>,
     trace_visible: bool,
     blade_trace: std::collections::VecDeque<(Vec3, Vec3)>,
     hand: Option<HandSample>,
@@ -639,6 +659,7 @@ impl Combat {
                 if !held {
                     signal.attack_request = None;
                     signal.weapon_visual = None;
+                    signal.swing_force = None;
                 }
                 Ok(())
             }
@@ -665,6 +686,7 @@ impl Combat {
                         signal.combo_until = None;
                         signal.weapon_visual = None;
                         signal.attack_request = None;
+                        signal.swing_force = None;
                         signal.attack_held = true;
                         signal.thrust = Some((time, time + 0.6));
                         return Ok(());
@@ -677,6 +699,7 @@ impl Combat {
                     };
                     signal.attack_request = Some(attack);
                     let duration = attack.duration() / settings.swing_speed;
+                    signal.swing_force = Some((time, f64::from(duration), moving));
                     signal.last_weapon_attack = Some((attack, time + f64::from(duration) + 0.35));
                     if let Some(clips) = self.fighters[&self.player].weapon_clips {
                         let clip = clips[if horizontal < 0. { 1 } else { 2 }];
@@ -706,6 +729,7 @@ impl Combat {
                 signal.attack_request = Some(attack);
                 signal.attack_held = true;
                 signal.combo_until = Some(time + f64::from(duration));
+                signal.swing_force = Some((time, f64::from(duration), attack.moving));
                 if let Some(clips) = fighter.weapon_clips {
                     let clip = clips[if attack.horizontal < 0. { 1 } else { 2 }];
                     signal.weapon_visual = Some(Visual { clip, start: time, duration: f64::from(duration),
@@ -730,6 +754,7 @@ impl Combat {
                     signal.combo_until = None;
                     signal.last_weapon_press = None;
                     signal.thrust = None;
+                    signal.swing_force = None;
                 }
                 Ok(())
             }
@@ -937,6 +962,13 @@ impl Combat {
         self.pending = remaining;
         Ok(())
     }
+    pub(crate) fn apply_weapon_impact(&mut self, world: &mut PluginWorld<Event>) -> Result<(), Error> {
+        let impact = self.fighters[&self.player].signal.lock().map_err(|_| Error::InvalidWorld)?.weapon_impulse.take();
+        if let Some((target, impulse, point)) = impact {
+            world.apply(io_world::WorldCommand::ApplyImpulse { target, impulse, point });
+        }
+        Ok(())
+    }
 }
 fn alive(world: &dyn WorldView, id: u64) -> bool {
     world
@@ -1003,6 +1035,7 @@ impl<'w, 'b> Stage<AnimationInput<'w, 'b>> for CombatPose {
                 signal.attack_held = false;
                 signal.attack_request = None;
                 signal.weapon_visual = None;
+                signal.swing_force = None;
             }
             if signal.thrust.is_some_and(|(_, end)| input.time >= end) {
                 signal.thrust = None;
@@ -1303,6 +1336,14 @@ impl<'w, 'b> Stage<AnimationInput<'w, 'b>> for ReactionPose {
                 input.item,
             )?;
             if weapon.contact_count() != old_contacts {
+                if let (Some((hit, travel)), Some((start, duration, moving))) =
+                    (weapon.take_contact(), signal.swing_force.take()) {
+                    let length = travel.dot(travel).sqrt();
+                    let power = swing_impulse(((input.time - start) / duration) as f32, moving);
+                    if length > 1e-6 && power > 0. {
+                        signal.weapon_impulse = Some((hit.item, travel.scaled(power / length), hit.point));
+                    }
+                }
                 signal.weapon_visual = None;
                 signal.combo_until = None;
                 signal.last_weapon_attack = None;

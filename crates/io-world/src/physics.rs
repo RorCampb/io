@@ -255,12 +255,71 @@ pub struct PhysicsStats {
 #[derive(Default)]
 pub(crate) struct Runtime {
     pub(crate) diagnostics: Option<ContactDiagnostics>,
+    // Item indices and solver indices are distinct; entries are stable until
+    // topology changes, at which point index-based caches are reset as well.
+    bodies: Vec<Body>,
+    item_to_body: Vec<Option<usize>>,
+    initial: Vec<InitialPose>,
     grid: broad_phase::Grid,
     edges: Vec<(usize, usize)>,
     cache: warm_start::Cache,
     prepared: Vec<solver::PreparedContact>,
 }
 impl Runtime {
+    pub(crate) fn from_items(items: &[Item], indices: &[usize]) -> Self {
+        let mut runtime = Self::default();
+        runtime.item_to_body.resize(items.len(), None);
+        for (slot, &item) in indices.iter().enumerate() {
+            runtime.item_to_body[item] = Some(slot);
+            runtime.bodies.push(Body::from_item(item, &items[item]));
+        }
+        runtime
+    }
+    fn body_mut(&mut self, item: usize) -> Option<&mut Body> {
+        let slot = self.item_to_body.get(item).copied().flatten()?;
+        self.bodies.get_mut(slot)
+    }
+    pub(crate) fn wake_all(&mut self) {
+        for body in &mut self.bodies {
+            body.activity = Activity::Awake { quiet_seconds: 0. };
+        }
+    }
+    pub(crate) fn set_gravity_scale(&mut self, item: usize, scale: f32, wake: bool) {
+        let body = self
+            .body_mut(item)
+            .expect("physical item has a body record");
+        body.gravity_scale = scale;
+        if wake {
+            body.activity = Activity::Awake { quiet_seconds: 0. };
+        }
+    }
+    pub(crate) fn apply_impulse(&mut self, item: usize, impulse: Vec3, point: Vec3) -> bool {
+        if !bounded(impulse, 1e7) || !bounded(point, 1e6) {
+            return false;
+        }
+        let Some(body) = self.body_mut(item) else {
+            return false;
+        };
+        if body.kind != BodyKind::Dynamic {
+            return false;
+        }
+        let mut candidate = body.clone();
+        candidate.impulse(impulse, point - candidate.center);
+        if !bounded(candidate.velocity, 10000.) || !bounded(candidate.omega, 1000.) {
+            return false;
+        }
+        body.velocity = candidate.velocity;
+        body.omega = candidate.omega;
+        body.activity = Activity::Awake { quiet_seconds: 0. };
+        true
+    }
+    pub(crate) fn write_velocity(&self, item: usize, target: &mut PhysicsBody) {
+        let slot = self.item_to_body[item].expect("physical item has a body record");
+        let body = &self.bodies[slot];
+        target.velocity = body.velocity;
+        target.angular_velocity = body.omega;
+        target.activity = body.activity;
+    }
     pub(crate) fn invalidate_contacts(&mut self) {
         self.cache.clear();
     }
@@ -287,6 +346,11 @@ struct Body {
     activity: Activity,
     kinematic_moving: bool,
     disturbed: bool,
+}
+#[derive(Clone, Copy)]
+struct InitialPose {
+    center: Vec3,
+    rotation: Rotation,
 }
 impl Body {
     fn active(&self) -> bool {
@@ -430,7 +494,8 @@ struct Constraint {
     tangent_impulse: Vec3,
 }
 
-/// Solves against scratch state, committing only finite, supported results.
+/// Solves in place, publishing only finite, supported results to items.
+/// The caller must rebuild the runtime from items if this returns an error.
 pub(crate) fn step(
     items: &mut [Item],
     indices: &[usize],
@@ -445,11 +510,28 @@ pub(crate) fn step(
     if let Some(last) = indices.len().checked_sub(1) {
         BodyIndex::try_from(last)?;
     }
-    let mut bodies: Vec<_> = indices
-        .iter()
-        .map(|&i| Body::from_item(i, &items[i]))
-        .collect();
-    let initial = bodies.clone();
+    // Move the body array out to allow the solver to borrow the rest of the
+    // runtime. This moves the Vec, not its contents or its allocation.
+    let mut bodies = std::mem::take(&mut runtime.bodies);
+    // These flags describe this tick, rather than persistent body properties.
+    for body in &mut bodies {
+        body.disturbed = false;
+        body.kinematic_moving = body.kind == BodyKind::Kinematic
+            && items[body.item]
+                .physics_body
+                .as_ref()
+                .unwrap()
+                .target
+                .is_some_and(|(anchor, rotation)| {
+                    anchor != items[body.item].transform.anchor || rotation != body.rotation
+                });
+    }
+    let mut initial = std::mem::take(&mut runtime.initial);
+    initial.clear();
+    initial.extend(bodies.iter().map(|body| InitialPose {
+        center: body.center,
+        rotation: body.rotation,
+    }));
     let mut cache = std::mem::take(&mut runtime.cache);
     let mut prepared = std::mem::take(&mut runtime.prepared);
     if !settings.warm_start {
@@ -690,17 +772,22 @@ pub(crate) fn step(
             ));
         }
     }
-    for b in bodies {
+    for b in &mut bodies {
         let item = &mut items[b.item];
         item.transform.snap();
         item.transform.anchor = b.center - b.rotation.rotate(b.collider.offset);
         item.transform.rotation = b.rotation;
+        // Keep the persistent center consistent with the published Item pose.
+        // Previously this conversion occurred when rebuilding bodies each tick.
+        b.center = item.transform.anchor + item.transform.rotation.rotate(b.collider.offset);
         let state = item.physics_body.as_mut().unwrap();
         state.velocity = b.velocity;
         state.angular_velocity = b.omega;
         state.target = None;
         state.activity = b.activity;
     }
+    runtime.bodies = bodies;
+    runtime.initial = initial;
     runtime.edges = edges;
     runtime.cache = cache;
     stats.prepared_capacity_bytes = prepared.capacity() * stats.prepared_record_bytes;

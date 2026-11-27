@@ -99,12 +99,12 @@
       "position": [
         10.55,
         9.8,
-        0
+        0.0
       ],
       "scale": [
         0.3,
         0.3,
-        2.2
+        0.4
       ],
       "tint": [
         0.75,
@@ -112,7 +112,8 @@
         0.18
       ],
       "physics_body": {
-        "type": "static"
+        "type": "dynamic",
+        "mass": 2
       },
       "collider": {
         "shape": {
@@ -120,13 +121,165 @@
           "half_extents": [
             0.15,
             0.15,
-            1.1
+            0.2
           ]
         },
         "offset": [
           0.15,
           0.15,
-          1.1
+          0.2
+        ]
+      }
+    },
+    {
+      "name": "strike-post-1",
+      "asset": "stone",
+      "position": [
+        10.55,
+        9.8,
+        0.4
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.4
+      ],
+      "tint": [
+        0.75,
+        0.38,
+        0.18
+      ],
+      "physics_body": {
+        "type": "dynamic",
+        "mass": 2
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.15,
+            0.15,
+            0.2
+          ]
+        },
+        "offset": [
+          0.15,
+          0.15,
+          0.2
+        ]
+      }
+    },
+    {
+      "name": "strike-post-2",
+      "asset": "stone",
+      "position": [
+        10.55,
+        9.8,
+        0.8
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.4
+      ],
+      "tint": [
+        0.75,
+        0.38,
+        0.18
+      ],
+      "physics_body": {
+        "type": "dynamic",
+        "mass": 2
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.15,
+            0.15,
+            0.2
+          ]
+        },
+        "offset": [
+          0.15,
+          0.15,
+          0.2
+        ]
+      }
+    },
+    {
+      "name": "strike-post-3",
+      "asset": "stone",
+      "position": [
+        10.55,
+        9.8,
+        1.2000000000000002
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.4
+      ],
+      "tint": [
+        0.75,
+        0.38,
+        0.18
+      ],
+      "physics_body": {
+        "type": "dynamic",
+        "mass": 2
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.15,
+            0.15,
+            0.2
+          ]
+        },
+        "offset": [
+          0.15,
+          0.15,
+          0.2
+        ]
+      }
+    },
+    {
+      "name": "strike-post-4",
+      "asset": "stone",
+      "position": [
+        10.55,
+        9.8,
+        1.6
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.4
+      ],
+      "tint": [
+        0.75,
+        0.38,
+        0.18
+      ],
+      "physics_body": {
+        "type": "dynamic",
+        "mass": 2
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.15,
+            0.15,
+            0.2
+          ]
+        },
+        "offset": [
+          0.15,
+          0.15,
+          0.2
         ]
       }
     },

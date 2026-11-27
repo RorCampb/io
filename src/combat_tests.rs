@@ -158,6 +158,12 @@ fn step(world: &mut World, game: &mut Game, frames: usize) {
         );
     }
 }
+fn move_post_away(library: &mut ModelLibrary) {
+    for item in library.config.items.iter_mut().filter(|i| i.name.starts_with("strike-post")) {
+        item.position[0] = 17.;
+        item.position[1] = 17.;
+    }
+}
 fn hp(world: &World, id: u64) -> u32 {
     world
         .item(id)
@@ -314,7 +320,7 @@ fn sword_double_tap_thrust_points_toward_aim_and_recovers() {
     use io_types::Vec3;
     for twist in [-0.45_f32, 0.45] {
         let mut library = ModelLibrary::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/weapon-lab.json")).unwrap();
-        library.config.items.iter_mut().find(|i| i.name == "strike-post").unwrap().position = [17., 17., 0.];
+        move_post_away(&mut library);
         let mut world = demo::world(&library).unwrap();
         let mut game = demo::game(&library, &world).unwrap();
         let player = game.traversal().unwrap().player();
@@ -789,6 +795,77 @@ fn combat_enemies_damage_player_and_lethal_hit_resets_health_without_depletion()
 }
 
 #[test]
+fn weapon_lab_post_is_a_stable_stack_of_dynamic_bodies() {
+    let library = ModelLibrary::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/weapon-lab.json")).unwrap();
+    let indices: Vec<_> = library.config.items.iter().enumerate().filter(|(_, i)| i.name.starts_with("strike-post")).map(|(i, _)| i).collect();
+    assert_eq!(indices.len(), 5);
+    let mut world = demo::world(&library).unwrap();
+    let ids: Vec<_> = indices.iter().map(|&i| world.items()[i].id).collect();
+    let mut game = demo::game(&library, &world).unwrap();
+    step(&mut world, &mut game, 180);
+    for (n, id) in ids.into_iter().enumerate() {
+        let item = world.item(id).unwrap();
+        assert_eq!(item.physics_body.as_ref().unwrap().kind, io_world::BodyKind::Dynamic);
+        let p = item.transform.anchor;
+        assert!((p.x - 10.55).abs() < 0.12 && (p.y - 9.8).abs() < 0.12 && (p.z - n as f32 * 0.4).abs() < 0.15, "stack segment {n} moved unexpectedly: {p:?}");
+    }
+}
+
+#[test]
+fn weapon_lab_swing_can_knock_the_stacked_post() {
+    let mut library = ModelLibrary::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/weapon-lab.json")).unwrap();
+    for item in library.config.items.iter_mut().filter(|i| i.name.starts_with("strike-post")) {
+        item.position[0] = 9.35;
+        item.position[1] = 9.45;
+    }
+    let indices: Vec<_> = library.config.items.iter().enumerate().filter(|(_, i)| i.name.starts_with("strike-post")).map(|(i, _)| i).collect();
+    let mut world = demo::world(&library).unwrap();
+    let ids: Vec<_> = indices.iter().map(|&i| world.items()[i].id).collect();
+    let mut game = demo::game(&library, &world).unwrap();
+    step(&mut world, &mut game, 30);
+    let before: Vec<_> = ids.iter().map(|id| world.item(*id).unwrap().transform.anchor).collect();
+    game.playground_command(&mut world, Input::Combat(CombatInput::WeaponAttack {
+        horizontal: 1., distance: 0.7, moving: true,
+    })).unwrap();
+    step(&mut world, &mut game, 90);
+    assert!(ids.iter().zip(before).any(|(id, p)| {
+        let delta = world.item(*id).unwrap().transform.anchor - p;
+        delta.dot(delta) > 0.0004
+    }), "a sword swing should move at least one block in the lab stack");
+}
+
+#[test]
+fn sword_swing_delivers_impulse_to_dynamic_post() {
+    let mut library = ModelLibrary::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/weapon-lab.json")).unwrap();
+    library.config.items.retain(|i| !i.name.starts_with("strike-post-"));
+    let index = library.config.items.iter().position(|i| i.name == "strike-post").unwrap();
+    let post = &mut library.config.items[index];
+    post.position = [9.35, 9.45, 0.];
+    post.scale = [0.3, 0.3, 2.2];
+    post.physics_body = Some(crate::physics_config::BodyConfig::Dynamic {
+        mass: 2., velocity: [0.; 3], angular_velocity: [0.; 3], gravity_scale: 0.,
+        linear_damping: 0., angular_damping: 0.,
+    });
+    let collider = post.collider.as_mut().unwrap();
+    collider.shape = crate::physics_config::ShapeConfig::Box { half_extents: [0.15, 0.15, 1.1] };
+    collider.offset = [0.15, 0.15, 1.1];
+    let mut world = demo::world(&library).unwrap();
+    let post_id = world.items()[index].id;
+    let mut game = demo::game(&library, &world).unwrap();
+    step(&mut world, &mut game, 30);
+    game.playground_command(&mut world, Input::Combat(CombatInput::WeaponAttack {
+        horizontal: 1., distance: 0.7, moving: false,
+    })).unwrap();
+    let mut max_speed = 0_f32;
+    for _ in 0..90 {
+        step(&mut world, &mut game, 1);
+        let velocity = world.item(post_id).unwrap().physics_body.as_ref().unwrap().velocity;
+        max_speed = max_speed.max(velocity.dot(velocity).sqrt());
+    }
+    assert!(max_speed > 0.05, "sword must push the dynamic post, speed {max_speed}");
+}
+
+#[test]
 fn sword_lab_post_changes_slash_and_final_blade_stays_outside_scenery() {
     use io_types::Vec3;
     let run = |with_post: bool| {
@@ -798,17 +875,18 @@ fn sword_lab_post_changes_slash_and_final_blade_stays_outside_scenery() {
         )
         .unwrap();
         {
-            library
-                .config
-                .items
-                .iter_mut()
-                .find(|i| i.name == "strike-post")
-                .unwrap()
-                .position = if with_post {
+            library.config.items.retain(|i| !i.name.starts_with("strike-post-"));
+            let post = library.config.items.iter_mut().find(|i| i.name == "strike-post").unwrap();
+            post.position = if with_post {
                 [9.35, 9.45, 0.]
             } else {
                 [17., 17., 0.]
             };
+            post.scale = [0.3, 0.3, 2.2];
+            post.physics_body = Some(crate::physics_config::BodyConfig::Static {});
+            let collider = post.collider.as_mut().unwrap();
+            collider.shape = crate::physics_config::ShapeConfig::Box { half_extents: [0.15, 0.15, 1.1] };
+            collider.offset = [0.15, 0.15, 1.1];
         }
         let mut world = demo::world(&library).unwrap();
         let mut game = demo::game(&library, &world).unwrap();
@@ -900,13 +978,7 @@ fn sword_movement_selects_long_swing_and_reticle_distance_changes_speed() {
                 .join("assets/dungeon/weapon-lab.json"),
         )
         .unwrap();
-        library
-            .config
-            .items
-            .iter_mut()
-            .find(|i| i.name == "strike-post")
-            .unwrap()
-            .position = [17., 17., 0.];
+        move_post_away(&mut library);
         let library = Box::leak(Box::new(library));
         let world = demo::world(library).unwrap();
         let game = demo::game(library, &world).unwrap();
@@ -1026,13 +1098,7 @@ fn weapon_swing_clips_drive_distinct_upper_body_poses() {
                 .join("assets/dungeon/weapon-lab.json"),
         )
         .unwrap();
-        library
-            .config
-            .items
-            .iter_mut()
-            .find(|i| i.name == "strike-post")
-            .unwrap()
-            .position = [17., 17., 0.];
+        move_post_away(&mut library);
         let mut world = demo::world(&library).unwrap();
         let mut game = demo::game(&library, &world).unwrap();
         let player = game.traversal().unwrap().player();

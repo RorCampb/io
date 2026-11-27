@@ -138,6 +138,7 @@ struct Motion {
     swing: Option<Swing>,
     contacts: u64,
     blocked: bool,
+    contact: Option<(io_world::CastContact, Vec3)>,
 }
 impl Default for Motion {
     fn default() -> Self {
@@ -156,6 +157,7 @@ impl Default for Motion {
             swing: None,
             contacts: 0,
             blocked: false,
+            contact: None,
         }
     }
 }
@@ -244,7 +246,7 @@ impl Motion {
         self.advance(aim, dt, settings, reference);
         let next_hand = self.hand.angles;
         let next_blade = self.blade.angles;
-        if obstructed(world, actor, from, segment(next_hand, next_blade))? {
+        if let Some(contact) = obstruction(world, actor, from, segment(next_hand, next_blade))? {
             let (mut lo, mut hi) = (0., 1.);
             for _ in 0..10 {
                 let mid = (lo + hi) * 0.5;
@@ -262,6 +264,7 @@ impl Motion {
             self.hand.angles = hand.lerp(next_hand, lo);
             self.blade.angles = blade.lerp(next_blade, lo);
             self.impact();
+            self.contact = Some(contact);
         }
         Ok(())
     }
@@ -293,26 +296,28 @@ fn obstructed(
     from: [Vec3; 2],
     to: [Vec3; 2],
 ) -> Result<bool, PoseError> {
+    Ok(obstruction(world, actor, from, to)?.is_some())
+}
+fn obstruction(
+    world: &dyn WorldView,
+    actor: u64,
+    from: [Vec3; 2],
+    to: [Vec3; 2],
+) -> Result<Option<(io_world::CastContact, Vec3)>, PoseError> {
     let length = (to[1] - to[0]).dot(to[1] - to[0]).sqrt();
     let stations = (length / 0.04).ceil().max(1.) as usize;
-    if io_world::cast_padded_segment(world, actor, to[0], to[1], 0.035)
-        .map_err(PoseError::Sampling)?
-        .is_some()
-    {
-        return Ok(true);
-    }
     for i in 0..=stations {
         let u = i as f32 / stations as f32;
         let a = from[0] + (from[1] - from[0]).scaled(u);
         let b = to[0] + (to[1] - to[0]).scaled(u);
-        if io_world::cast_padded_segment(world, actor, a, b, 0.035)
-            .map_err(PoseError::Sampling)?
-            .is_some()
-        {
-            return Ok(true);
+        if let Some(hit) = io_world::cast_padded_segment(world, actor, a, b, 0.035)
+            .map_err(PoseError::Sampling)? {
+            return Ok(Some((hit, b - a)));
         }
     }
-    Ok(false)
+    Ok(io_world::cast_padded_segment(world, actor, to[0], to[1], 0.035)
+        .map_err(PoseError::Sampling)?
+        .map(|hit| (hit, to[1] - from[1])))
 }
 
 pub(super) struct WeaponPose {
@@ -359,6 +364,9 @@ impl WeaponPose {
     }
     pub fn contact_count(&self) -> u64 {
         self.motion.contacts
+    }
+    pub fn take_contact(&mut self) -> Option<(io_world::CastContact, Vec3)> {
+        self.motion.contact.take()
     }
     pub fn pose(
         &mut self,
@@ -463,7 +471,7 @@ impl WeaponPose {
             if let Some(previous) = self.previous_segment {
                 let proposed =
                     make_segment(self.motion.hand.angles, self.motion.blade.angles, distance);
-                if obstructed(world, actor, previous, proposed)? {
+                if let Some(contact) = obstruction(world, actor, previous, proposed)? {
                     let grip = to_local(previous[0]);
                     let tip = to_local(previous[1]);
                     let offset = grip - shoulder - grip_offset(self.motion.blade.angles);
@@ -472,6 +480,7 @@ impl WeaponPose {
                         self.motion.hand.angles = angles_for(offset.normalize());
                         self.motion.blade.angles = angles_for((tip - grip).normalize());
                         self.motion.impact();
+                        self.motion.contact = Some(contact);
                     }
                 }
             }

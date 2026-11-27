@@ -84,11 +84,12 @@ impl World {
             }
             index.insert(id, item.spatial_bounds());
         }
-        let physics_indices = items
+        let physics_indices: Vec<_> = items
             .iter()
             .enumerate()
             .filter_map(|(i, item)| item.physics_body.as_ref().map(|_| i))
             .collect();
+        let physics_runtime = crate::physics::Runtime::from_items(&items, &physics_indices);
         Ok(Self {
             poses: HashMap::new(),
             pose_recycle: HashMap::new(),
@@ -112,7 +113,7 @@ impl World {
             physics_stats: PhysicsStats::default(),
             contacts: Vec::new(),
             physics_error: None,
-            physics_runtime: crate::physics::Runtime::default(),
+            physics_runtime,
         })
     }
     pub fn physics_indices(&self) -> &[usize] {
@@ -240,6 +241,7 @@ impl World {
             for &i in &self.physics_indices {
                 self.items[i].physics_body.as_mut().unwrap().wake();
             }
+            self.physics_runtime.wake_all();
             self.revision = self.revision.wrapping_add(1);
         }
         self.physics_settings = settings;
@@ -249,9 +251,11 @@ impl World {
         let Some(&index) = self.by_id.get(&id) else {
             return false;
         };
-        if !crate::physics::apply_impulse(&mut self.items[index], impulse, point) {
+        if !self.physics_runtime.apply_impulse(index, impulse, point) {
             return false;
         }
+        self.physics_runtime
+            .write_velocity(index, self.items[index].physics_body.as_mut().unwrap());
         self.revision = self.revision.wrapping_add(1);
         true
     }
@@ -285,12 +289,13 @@ impl World {
         self.record_item(index, old, true);
         self.physics_indices.push(index);
         self.physics_indices.sort_unstable();
-        let diagnostics = self.physics_runtime.diagnostics.take();
-        self.physics_runtime = crate::physics::Runtime::default();
-        self.physics_runtime.diagnostics = diagnostics;
         for &i in &self.physics_indices {
             self.items[i].physics_body.as_mut().unwrap().wake();
         }
+        let diagnostics = self.physics_runtime.diagnostics.take();
+        self.physics_runtime =
+            crate::physics::Runtime::from_items(&self.items, &self.physics_indices);
+        self.physics_runtime.diagnostics = diagnostics;
         self.contacts.clear();
         self.physics_stats = PhysicsStats::default();
         self.navigation_revision = self.navigation_revision.wrapping_add(1);
@@ -311,11 +316,13 @@ impl World {
         if body.kind != BodyKind::Dynamic {
             return false;
         }
-        if body.gravity_scale != scale {
+        let changed = body.gravity_scale != scale;
+        if changed {
             self.physics_runtime.invalidate_body_contacts(id);
             body.wake();
         }
         body.gravity_scale = scale;
+        self.physics_runtime.set_gravity_scale(index, scale, changed);
         self.revision = self.revision.wrapping_add(1);
         true
     }
@@ -664,6 +671,13 @@ impl World {
                     }
                 }
                 Err(error) => {
+                    // The solver may have partially changed bodies or its
+                    // caches. Items are only published after validation, so
+                    // rebuild from them before exposing the paused world.
+                    let diagnostics = self.physics_runtime.diagnostics.take();
+                    self.physics_runtime =
+                        crate::physics::Runtime::from_items(&self.items, &self.physics_indices);
+                    self.physics_runtime.diagnostics = diagnostics;
                     eprintln!("Physics paused: {error}");
                     self.physics_error = Some(error);
                 }

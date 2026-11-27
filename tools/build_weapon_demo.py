@@ -71,11 +71,11 @@ def main():
              'items': [{'name': 'floor', 'asset': 'stone', 'position': [0, 0, -0.2], 'scale': [20, 20, 0.2],
                         'tint': [0.22, 0.28, 0.31], 'physics_body': {'type': 'static'},
                         'collider': {'shape': {'type': 'box', 'half_extents': [10, 10, 0.1]}, 'offset': [10, 10, 0.1]}},
-                       {'name': 'strike-post', 'asset': 'stone', 'position': [10.55, 9.8, 0],
-                        'scale': [0.3, 0.3, 2.2], 'tint': [0.75, 0.38, 0.18],
-                        'physics_body': {'type': 'static'},
-                        'collider': {'shape': {'type': 'box', 'half_extents': [0.15, 0.15, 1.1]},
-                                     'offset': [0.15, 0.15, 1.1]}},
+                       *[{'name': 'strike-post' if i == 0 else f'strike-post-{i}', 'asset': 'stone',
+                          'position': [10.55, 9.8, i * 0.4], 'scale': [0.3, 0.3, 0.4],
+                          'tint': [0.75, 0.38, 0.18], 'physics_body': {'type': 'dynamic', 'mass': 2},
+                          'collider': {'shape': {'type': 'box', 'half_extents': [0.15, 0.15, 0.2]},
+                                       'offset': [0.15, 0.15, 0.2]}} for i in range(5)],
                        hero, {'name': 'sword', 'asset': 'sword-mesh', 'position': [10, 10, 1.2], 'tint': [0.85, 0.88, 0.95]}],
              'traversal': traversal}
     directory = ROOT / 'assets/dungeon'

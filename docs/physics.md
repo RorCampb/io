@@ -250,11 +250,19 @@ Gameplay should aggregate and threshold them before applying damage. There is no
 automatic collision-to-health mapping. Existing depletion responses stop routes
 and animation as configured, but do not cancel dynamic momentum or gravity.
 
-Physics solves in scratch state. Unsupported/nonfinite results pause physics and
-populate `World::physics_error()` without committing partial physical poses.
+Physics solves directly in its persistent body records. Unsupported/nonfinite
+results rebuild those records from the world Items, clear solver caches, pause
+physics, and populate `World::physics_error()` without committing partial physical poses.
 Other gameplay updates are not rolled back. Restart the scene to recover.
 Direct world callers must provide positive finite ticks no greater than 0.25 s;
 small fixed ticks are required for useful accuracy.
+
+The physics runtime retains a body record for each physical Item and an
+item-index-to-body-index lookup. Impulses and gravity changes update those records;
+kinematic targets are read from the Item at each tick. A topology change rebuilds
+the records and invalidates index-based caches. Each tick mutates the records
+directly; the world-facing Item state is updated only after a successful solve.
+A separate reusable array holds the initial poses needed for kinematic motion.
 
 ## Warm Starting
 
@@ -447,10 +455,11 @@ There is no continuous collision detection (fast/thin bodies can tunnel),
 joints, ragdolls, mesh/capsule
 colliders, gyroscopic torque integration, fracture, or parallel solving.
 Dense occupied cells and many large fallback bodies can still cost quadratic
-work. Scratch body copies, graph traversal, bounds scans, and world bookkeeping
+work. Graph traversal, bounds scans, and world bookkeeping
 still visit retained bodies; sleeping does not make total work independent of
-world size. The spatial index and prepared-contact capacity persist, but other
-scratch buffers are allocated per tick/substep. Threaded island jobs are not
+world size. Body records, initial poses, the spatial index, and
+prepared-contact capacity persist, but other scratch buffers are allocated per
+tick/substep. Threaded island jobs are not
 implemented in this pass. This milestone establishes component
 ownership and a tested simple solver, not a production large-world physics
 performance guarantee.

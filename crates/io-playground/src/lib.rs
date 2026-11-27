@@ -774,6 +774,7 @@ impl GamePlugin for Traversal {
             }
         }
         let diagnostics = self.battle_diagnostics();
+        if let Some(combat) = &mut self.combat { combat.apply_weapon_impact(world)?; }
         if let (Some(combat), Some(battle)) = (&mut self.combat, &mut self.battle) { combat.update(world, &diagnostics, battle)?; }
         Ok(())
     }
