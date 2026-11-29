@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "dimensions": [
+    1000,
+    1000,
+    100
+  ],
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "camera": {
+    "target": [
+      100,
+      100,
+      0
+    ],
+    "zoom": 8,
+    "render_distance": 8
+  },
+  "assets": [
+    {
+      "name": "red",
+      "file": "../../crates/io-assets/tests/fixtures/texture.gltf"
+    },
+    {
+      "name": "blue",
+      "file": "../../crates/io-assets/tests/fixtures/texture-blue.gltf"
+    }
+  ],
+  "items": [
+    {
+      "name": "r1",
+      "asset": "red",
+      "position": [
+        100,
+        100,
+        0
+      ]
+    },
+    {
+      "name": "r2",
+      "asset": "red",
+      "position": [
+        101,
+        100,
+        0
+      ]
+    },
+    {
+      "name": "b",
+      "asset": "blue",
+      "position": [
+        700,
+        700,
+        0
+      ]
+    }
+  ]
+}

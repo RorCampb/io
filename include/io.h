@@ -29,6 +29,7 @@ typedef struct IoVertex {
     float color[4],emission[3];
     uint32_t joints[4];
     float weights[4];
+    float uv[2]; /* glTF TEXCOORD_0; zero when absent. */
 } IoVertex;
 typedef struct IoInstance {
     uint64_t item_id;
@@ -36,7 +37,12 @@ typedef struct IoInstance {
     float transform[16];
     float color[3];
     uint32_t joint_offset;
+    uint64_t version; /* Revision of this camera's render record. */
 } IoInstance;
+typedef struct IoRenderProposal {
+    uint64_t item_id,version;
+    uint32_t model_id;
+} IoRenderProposal;
 typedef struct IoFrame {
     const IoInstance *instances;
     size_t instance_count;
@@ -49,6 +55,10 @@ typedef struct IoFrame {
     const float *joint_matrices;
     size_t joint_count;
     size_t guide_ends[3];
+    const uint32_t *texture_demand;
+    size_t texture_demand_count;
+    uint64_t ledger_source; /* World identity; zero disables incremental rendering. */
+    const IoRenderProposal *proposals; /* One per instance; same model-grouped order. */
 } IoFrame;
 typedef struct IoModel {
     const IoVertex *vertices;
@@ -56,7 +66,19 @@ typedef struct IoModel {
     const uint32_t *indices;
     size_t index_count;
     uint32_t topology;
+    const struct IoMaterialPart *parts;
+    size_t part_count;
 } IoModel;
+/* Texture IDs are shared across models; zero denotes no texture. */
+typedef struct IoMaterialPart {
+    uint32_t first_index,index_count,base_texture,normal_texture,metallic_roughness_texture;
+    float normal_scale,metallic,roughness;
+} IoMaterialPart;
+typedef struct IoTexture {
+    const uint8_t *rgba;
+    size_t byte_count;
+    uint32_t width,height,wrap_s,wrap_t,min_filter,mag_filter,srgb;
+} IoTexture;
 typedef struct IoItemState {
     uint64_t id;
     IoVec3 anchor,size;
@@ -136,6 +158,8 @@ void io_app_update(IoApp *app,float seconds);
 bool io_app_frame(IoApp *app,IoCameraId camera,IoFrame *out);
 // Indexed models; returned arrays are immutable and valid for the process lifetime.
 bool io_model_get(uint32_t model_id,IoModel *out);
+/* Borrowed immutable pixel data valid for the process lifetime. */
+bool io_texture_get(uint32_t texture_id,IoTexture *out);
 // Read state whether or not an item is visible. Output is an owned value copy.
 bool io_app_item_state(const IoApp *app,uint64_t item_id,IoItemState *out);
 #endif

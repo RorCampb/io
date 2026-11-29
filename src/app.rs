@@ -90,6 +90,9 @@ pub struct App {
     serial: u64,
     accumulator: f64,
     active_simulation: std::sync::Arc<[usize]>,
+    texture_demand: Vec<u32>,
+    texture_regions: Vec<(Vec3, f32)>,
+    texture_refresh: Option<std::time::Instant>,
     last_alpha: f32,
     simulation_dirty: bool,
     spatial_revision: u64,
@@ -232,6 +235,9 @@ impl App {
             serial: 0,
             accumulator: 0.,
             active_simulation: std::sync::Arc::from([]),
+            texture_demand: Vec::new(),
+            texture_regions: Vec::new(),
+            texture_refresh: None,
             last_alpha: 0.,
             simulation_dirty: true,
             spatial_revision: 0,
@@ -242,6 +248,45 @@ impl App {
     }
     pub fn world(&self) -> &dyn WorldView {
         &*self.world
+    }
+    /// Nearby texture IDs across all cameras. Visible draws remain the fallback.
+    pub fn texture_demand(&mut self) -> &[u32] {
+        if self.library.textures.is_empty() { return &self.texture_demand; }
+        let regions: Vec<_> = self.cameras.values()
+            .map(|v| (v.camera.target(), v.camera.render_radius() * 1.25)).collect();
+        let changed = regions.len() != self.texture_regions.len() || regions.iter().zip(&self.texture_regions).any(|((p,r),(old,old_r))| {
+            let delta = *p - *old;
+            let threshold = (r * 0.1).clamp(4.,32.);
+            delta.dot(delta) > threshold * threshold || (r-old_r).abs() > 1.
+        });
+        if !changed && self.texture_refresh.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(500)) {
+            return &self.texture_demand;
+        }
+        let mut models = std::collections::BTreeSet::new();
+        for &(center,radius) in &regions {
+            for index in self.world.query(center,radius) {
+                let item = &self.world.items()[index];
+                if !item.visibility_bounds().within_radius(center,radius) { continue; }
+                let Some(r) = &item.renderable else { continue };
+                let Some(a) = self.library.appearance(r.appearance_id) else { continue };
+                if let Some(group) = a.states.get(r.visual_state.0 as usize) {
+                    models.extend(group.variants.iter().map(|v| v.mesh_id));
+                }
+            }
+        }
+        let mut textures = std::collections::BTreeSet::new();
+        for model in models {
+            if let Some(parts) = model.checked_sub(1).and_then(|i| self.library.model_parts.get(i as usize)) {
+                for part in parts {
+                    textures.extend([part.base_texture,part.normal_texture,part.metallic_roughness_texture].into_iter().filter(|id| *id != 0));
+                }
+            }
+        }
+        self.texture_demand.clear();
+        self.texture_demand.extend(textures);
+        self.texture_regions = regions;
+        self.texture_refresh = Some(std::time::Instant::now());
+        &self.texture_demand
     }
     /// Labels use the same interpolated pose as rendered characters, not the latest tick pose.
     pub fn item_label_anchor(&self, id: u64) -> Option<Vec3> {

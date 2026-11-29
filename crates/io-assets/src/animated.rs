@@ -13,6 +13,8 @@ pub struct Vertex {
     pub emission: [f32; 3],
     pub joints: [u32; 4],
     pub weights: [f32; 4],
+    /// glTF TEXCOORD_0, unchanged in the asset's coordinate convention.
+    pub uv: [f32; 2],
 }
 
 #[derive(Clone)]
@@ -65,6 +67,8 @@ pub struct Model {
     >,
     pub(crate) vertices: Vec<Vertex>,
     pub(crate) indices: Vec<u32>,
+    pub(crate) parts: Vec<crate::MaterialPart>,
+    pub(crate) textures: Vec<std::sync::Arc<crate::Texture>>,
     pub(crate) bounds: Bounds,
     pub(crate) clips: Vec<Clip>,
     nodes: Vec<Node>,
@@ -79,12 +83,41 @@ fn conversion() -> Mat4 {
     Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2)
 }
 
+fn texture_id(
+    texture: gltf::Texture<'_>,
+    images: &[gltf::image::Data],
+    textures: &mut Vec<std::sync::Arc<crate::Texture>>,
+    ids: &mut std::collections::HashMap<usize, u32>,
+) -> Result<u32, String> {
+    if let Some(&id) = ids.get(&texture.index()) { return Ok(id); }
+    let image = images.get(texture.source().index()).ok_or("missing texture image")?;
+    let id = u32::try_from(textures.len() + 1).map_err(|_| "too many textures")?;
+    let index = texture.index();
+    textures.push(std::sync::Arc::new(crate::Texture::from_gltf(texture, image)?));
+    ids.insert(index, id);
+    Ok(id)
+}
+
 impl Model {
     pub fn vertices(&self) -> &[Vertex] {
         &self.vertices
     }
     pub fn indices(&self) -> &[u32] {
         &self.indices
+    }
+    pub fn parts(&self) -> &[crate::MaterialPart] {
+        &self.parts
+    }
+    pub fn textures(&self) -> &[std::sync::Arc<crate::Texture>] {
+        &self.textures
+    }
+    /// Replace equivalent image data with shared storage and return registry IDs.
+    pub fn intern_textures(&mut self, mut intern: impl FnMut(std::sync::Arc<crate::Texture>) -> (u32, std::sync::Arc<crate::Texture>)) -> Vec<u32> {
+        self.textures.iter_mut().map(|image| {
+            let (id, shared) = intern(image.clone());
+            *image = shared;
+            id
+        }).collect()
     }
     pub fn bounds(&self) -> Bounds {
         self.bounds
@@ -387,9 +420,14 @@ impl Model {
                     emission: [0.; 3],
                     joints: [0; 4],
                     weights: [0.; 4],
+                    uv: [0.; 2],
                 })
                 .collect(),
             indices: super::BOX_TRIANGLES.to_vec(),
+            parts: vec![crate::MaterialPart { first_index: 0, index_count: 36,
+                base_texture: 0, normal_texture: 0, metallic_roughness_texture: 0,
+                normal_scale: 1., metallic: 0., roughness: 1. }],
+            textures: Vec::new(),
             bounds: Bounds {
                 min: Position::default(),
                 max: Position::new(1., 1., 1.),
@@ -405,13 +443,15 @@ impl Model {
 /// Preserve authored bind space. Static vertices are baked to Z-up; skin palettes
 /// convert skinned vertices to Z-up after joint deformation, without normalization.
 pub fn load_model(path: &Path) -> Result<Model, String> {
-    let (document, buffers, _) =
+    let (document, buffers, images) =
         gltf::import(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let fail = |message: &str| format!("{}: {message}", path.display());
     let mut model = Model {
         skeleton: std::sync::OnceLock::new(),
         vertices: Vec::new(),
         indices: Vec::new(),
+        parts: Vec::new(),
+        textures: Vec::new(),
         clips: Vec::new(),
         bounds: Bounds {
             min: Position::default(),
@@ -433,6 +473,7 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
         order: Vec::new(),
         joints: Vec::new(),
     };
+    let mut texture_ids = std::collections::HashMap::new();
     for node in document.nodes() {
         for child in node.children() {
             if model.nodes[child.index()]
@@ -529,6 +570,10 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
                 .read_colors(0)
                 .map(|r| r.into_rgba_f32().collect())
                 .unwrap_or_else(|| vec![[1.; 4]; positions.len()]);
+            let uvs: Vec<_> = reader
+                .read_tex_coords(0)
+                .map(|r| r.into_f32().collect())
+                .unwrap_or_else(|| vec![[0.; 2]; positions.len()]);
             let (joints, weights): (Vec<[u16; 4]>, Vec<[f32; 4]>) = if node.skin().is_some() {
                 (
                     reader
@@ -548,7 +593,7 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
                     vec![[0.; 4]; positions.len()],
                 )
             };
-            if [normals.len(), colors.len(), joints.len(), weights.len()]
+            if [normals.len(), colors.len(), joints.len(), weights.len(), uvs.len()]
                 .iter()
                 .any(|&n| n != positions.len())
                 || indices.len() % 3 != 0
@@ -558,21 +603,46 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
             }
             let material = primitive.material();
             if material.alpha_mode() != gltf::material::AlphaMode::Opaque
-                || material
-                    .pbr_metallic_roughness()
-                    .base_color_texture()
-                    .is_some()
-                || material
-                    .pbr_metallic_roughness()
-                    .metallic_roughness_texture()
-                    .is_some()
-                || material.normal_texture().is_some()
                 || material.occlusion_texture().is_some()
                 || material.emissive_texture().is_some()
             {
-                return Err(fail("this renderer supports opaque material factors, not textured/transparent materials yet"));
+                return Err(fail("transparent, occlusion and emissive texture materials are not yet supported"));
             }
-            let base = material.pbr_metallic_roughness().base_color_factor();
+            let pbr = material.pbr_metallic_roughness();
+            let base = pbr.base_color_factor();
+            let base_info = pbr.base_color_texture();
+            let normal_info = material.normal_texture();
+            let mr_info = pbr.metallic_roughness_texture();
+            if base_info.as_ref().is_some_and(|v| v.tex_coord() != 0)
+                || normal_info.as_ref().is_some_and(|v| v.tex_coord() != 0)
+                || mr_info.as_ref().is_some_and(|v| v.tex_coord() != 0)
+            { return Err(fail("only TEXCOORD_0 textures are supported")); }
+            if (base_info.is_some() || normal_info.is_some() || mr_info.is_some())
+                && reader.read_tex_coords(0).is_none()
+            { return Err(fail("textured primitive lacks TEXCOORD_0")); }
+            let first_index = u32::try_from(model.indices.len()).map_err(|_| fail("too many indices"))?;
+            let index_count = u32::try_from(indices.len()).map_err(|_| fail("too many indices"))?;
+            first_index.checked_add(index_count).ok_or_else(|| fail("too many indices"))?;
+            let mut lookup = |texture| texture_id(texture, &images, &mut model.textures, &mut texture_ids).map_err(|e| fail(&e));
+            let base_texture = base_info.as_ref().map(|v| lookup(v.texture())).transpose()?.unwrap_or(0);
+            let normal_texture = normal_info.as_ref().map(|v| lookup(v.texture())).transpose()?.unwrap_or(0);
+            let metallic_roughness_texture = mr_info.as_ref().map(|v| lookup(v.texture())).transpose()?.unwrap_or(0);
+            let part = crate::MaterialPart {
+                first_index, index_count,
+                base_texture, normal_texture, metallic_roughness_texture,
+                normal_scale: normal_info.as_ref().map_or(1., |v| v.scale()),
+                metallic: pbr.metallic_factor(), roughness: pbr.roughness_factor(),
+            };
+            let can_merge = model.parts.last().is_some_and(|previous| {
+                let untextured = |p: &crate::MaterialPart| p.base_texture == 0 && p.normal_texture == 0 && p.metallic_roughness_texture == 0;
+                previous.first_index + previous.index_count == part.first_index &&
+                    ((untextured(previous) && untextured(&part)) ||
+                     (previous.base_texture == part.base_texture && previous.normal_texture == part.normal_texture &&
+                      previous.metallic_roughness_texture == part.metallic_roughness_texture &&
+                      previous.normal_scale == part.normal_scale && previous.metallic == part.metallic && previous.roughness == part.roughness))
+            });
+            if can_merge { model.parts.last_mut().unwrap().index_count += part.index_count; }
+            else { model.parts.push(part); }
             let offset =
                 u32::try_from(model.vertices.len()).map_err(|_| fail("too many vertices"))?;
             offset
@@ -605,6 +675,7 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
                         .iter()
                         .chain(base.iter())
                         .any(|v| !v.is_finite() || *v < 0.)
+                    || uvs[i].iter().any(|v| !v.is_finite())
                     || material
                         .emissive_factor()
                         .iter()
@@ -619,6 +690,7 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
                     emission: material.emissive_factor(),
                     joints: joint,
                     weights: w,
+                    uv: uvs[i],
                 });
             }
             model

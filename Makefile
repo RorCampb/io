@@ -7,8 +7,8 @@ APP=$(BUILD_DIR)/io
 CC=cc
 CFLAGS=-std=c11 -Wall -Wextra -Werror $(if $(filter release,$(PROFILE)),-O2,-g) -Iinclude -I/opt/homebrew/include -DGL_SILENCE_DEPRECATION
 LDFLAGS=-L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib -lSDL2 -framework OpenGL -Wl,-sectcreate,__TEXT,__info_plist,csrc/Info.plist
-RENDER_SOURCES=csrc/renderer.c csrc/dynamic_buffer.c csrc/hud.c csrc/editor_ui.c csrc/attention_ui.c
-RENDER_HEADERS=csrc/renderer.h csrc/dynamic_buffer.h csrc/hud.h csrc/editor_ui.h csrc/attention_ui.h
+RENDER_SOURCES=csrc/renderer.c csrc/render_ledger.c csrc/dynamic_buffer.c csrc/hud.c csrc/editor_ui.c csrc/attention_ui.c
+RENDER_HEADERS=csrc/renderer.h csrc/render_ledger.h csrc/dynamic_buffer.h csrc/hud.h csrc/editor_ui.h csrc/attention_ui.h
 
 .PHONY: all run test gpu-test release smoke clean
 
@@ -57,6 +57,7 @@ $(BUILD_DIR)/renderer-buffer-test: $(RUST_LIB) tests/renderer_buffer_test.c $(RE
 
 gpu-test: $(BUILD_DIR)/renderer-buffer-test
 	./$(BUILD_DIR)/renderer-buffer-test
+	./$(BUILD_DIR)/renderer-buffer-test --textures
 	./$(BUILD_DIR)/renderer-buffer-test --variants
 	./$(BUILD_DIR)/renderer-buffer-test --game
 	./$(BUILD_DIR)/renderer-buffer-test --camera

@@ -20,6 +20,18 @@ static void check_contents(const DynamicBuffer *b, const void *expected, size_t 
     assert(glGetError()==GL_NO_ERROR && memcmp(actual,expected,bytes)==0);
     free(actual);
 }
+static void check_ledger_contents(const Renderer *r,const IoFrame *frame) {
+    for(size_t i=0;i<frame->instance_count;i++){
+        size_t slot=r->ledger.draw_slots[i];LedgerRecord actual;
+        assert(slot<r->ledger.count && r->ledger.entries[slot].id==frame->instances[i].item_id);
+        glBindBuffer(GL_TEXTURE_BUFFER,r->ledger.records_gpu.id);
+        glGetBufferSubData(GL_TEXTURE_BUFFER,slot*sizeof(actual),sizeof(actual),&actual);
+        assert(glGetError()==GL_NO_ERROR);
+        assert(memcmp(actual.matrix,frame->instances[i].transform,sizeof(actual.matrix))==0);
+        assert(memcmp(actual.color,frame->instances[i].color,sizeof(frame->instances[i].color))==0);
+        assert(actual.joint[0]==frame->instances[i].joint_offset);
+    }
+}
 
 static void check_stream(unsigned int target) {
     DynamicBuffer b;
@@ -53,24 +65,67 @@ static void check_stream(unsigned int target) {
     dynamic_buffer_destroy(&b);
 }
 
+static bool has_texture(Renderer *r,uint32_t id){
+    for(size_t i=0;i<r->texture_count;i++)if(r->textures[i].id==id)return true;
+    return false;
+}
+static void check_texture_residency(void){
+    IoApp *app=io_app_new();assert(app);Renderer r;assert(renderer_init(&r));
+    assert(renderer_resize(&r,640,400,640,400));assert(io_app_set_viewport(app,1,640,400));
+    r.texture_budget=0;
+    IoFrame frame;assert(io_app_frame(app,1,&frame));
+    assert(frame.texture_demand_count==3);
+    assert(frame.texture_demand[0]==1 && frame.texture_demand[1]==2 && frame.texture_demand[2]==3);
+    frame.instances=NULL;frame.instance_count=0;
+    for(int i=0;i<4;i++)assert(renderer_draw(&r,&frame));
+    assert(r.texture_count==3 && has_texture(&r,1) && has_texture(&r,2) && has_texture(&r,3));
+    unsigned int red=0;for(size_t i=0;i<r.texture_count;i++)if(r.textures[i].id==1)red=r.textures[i].texture;
+    unsigned char pixels[4];glBindTexture(GL_TEXTURE_2D,red);glGetTexImage(GL_TEXTURE_2D,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    assert(pixels[0]==255 && pixels[1]==0 && pixels[2]==0 && pixels[3]==255);
+    IoCameraId other=io_app_create_camera(app);assert(other);
+    assert(io_app_set_camera_target(app,other,(IoVec3){700,700,0}));
+    assert(io_app_frame(app,1,&frame));assert(frame.texture_demand_count==4);
+    frame.instances=NULL;frame.instance_count=0;
+    for(int i=0;i<4;i++)assert(renderer_draw(&r,&frame));
+    assert(r.texture_count==4 && has_texture(&r,1) && has_texture(&r,4));
+    assert(io_app_set_camera_target(app,1,(IoVec3){700,700,0}));
+    assert(io_app_frame(app,1,&frame));assert(frame.texture_demand_count==3);
+    frame.instances=NULL;frame.instance_count=0;
+    for(size_t i=0;i<r.texture_count;i++)if(r.textures[i].id==1)r.textures[i].last_needed-=3.;
+    assert(renderer_draw(&r,&frame));
+    assert(!has_texture(&r,1) && glIsTexture(red)==GL_FALSE);
+    assert(has_texture(&r,2) && has_texture(&r,3) && has_texture(&r,4));
+    assert(io_app_set_camera_target(app,1,(IoVec3){100,100,0}));
+    assert(io_app_frame(app,1,&frame));assert(frame.texture_demand_count==4);
+    frame.instances=NULL;frame.instance_count=0;
+    for(int i=0;i<4;i++)assert(renderer_draw(&r,&frame));
+    assert(has_texture(&r,1));
+    renderer_destroy(&r);io_app_free(app);
+    puts("PASS: texture sharing, UV image upload, multi-camera demand, eviction and reload");
+}
+
 static void check_renderer(void) {
     IoApp *app=io_app_new();
     assert(app);
     io_app_update(app,0.125f);
     IoFrame frame;
     assert(io_app_frame(app,io_app_active_camera(app),&frame));
+    frame.ledger_source=0; /* Exercise the original streaming fallback separately. */
     assert(frame.instance_count && frame.joint_count);
     Renderer r;
     assert(renderer_init(&r));
     assert(renderer_resize(&r,1280,800,1280,800));
     assert(renderer_draw(&r,&frame));
+    assert(r.last_model_draw_calls>0 && r.last_submitted_triangles>0);
+    assert(r.last_instance_upload_bytes==frame.instance_count*sizeof(IoInstance));
+    assert(r.last_joint_upload_bytes==frame.joint_count*16*sizeof(float));
     check_contents(&r.instances,frame.instances,frame.instance_count*sizeof(IoInstance));
     check_contents(&r.joints,frame.joint_matrices,frame.joint_count*64);
     uint64_t uploads=r.instances.uploads;
     size_t models=r.model_count;
     unsigned int static_vbo=r.models[0].vbo;
     assert(renderer_draw(&r,&frame));
-    assert(r.last_upload_bytes==0 && r.instances.uploads==uploads);
+    assert(r.last_upload_bytes==0 && r.last_instance_upload_bytes==0 && r.last_joint_upload_bytes==0 && r.instances.uploads==uploads);
 
     // A different view's larger selection grows the same stream, retaining meshes.
     size_t count=2049;
@@ -113,6 +168,69 @@ static void check_renderer(void) {
     free(instances);
     renderer_destroy(&r);
     io_app_free(app);
+}
+
+static void check_ledger(void) {
+    IoApp *app=io_app_new();assert(app);io_app_update(app,0.125f);
+    IoFrame frame;assert(io_app_frame(app,1,&frame));assert(frame.ledger_source && frame.instance_count>2);
+    Renderer r;assert(renderer_init(&r));assert(renderer_resize(&r,1280,800,1280,800));
+    const size_t pixel_bytes=1280u*800u*4u;
+    unsigned char *baseline=malloc(pixel_bytes),*incremental=malloc(pixel_bytes);assert(baseline && incremental);
+    IoFrame legacy=frame;legacy.ledger_source=0;
+    assert(renderer_draw(&r,&legacy));glReadPixels(0,0,1280,800,GL_RGBA,GL_UNSIGNED_BYTE,baseline);
+    assert(renderer_draw(&r,&frame));glReadPixels(0,0,1280,800,GL_RGBA,GL_UNSIGNED_BYTE,incremental);
+    assert(memcmp(baseline,incremental,pixel_bytes)==0);
+    assert(r.ledger.revision==frame.serial && r.ledger.count==frame.instance_count);
+    assert(r.last_instance_upload_bytes==frame.instance_count*(sizeof(LedgerRecord)+sizeof(uint32_t)));
+    size_t count=frame.instance_count;
+    IoInstance *items=malloc(count*sizeof(*items));assert(items);memcpy(items,frame.instances,count*sizeof(*items));
+    IoRenderProposal *proposals=malloc(count*sizeof(*proposals));assert(proposals);memcpy(proposals,frame.proposals,count*sizeof(*proposals));
+    uint32_t first_slot=r.ledger.draw_slots[0],last_slot=r.ledger.draw_slots[count-1];
+    IoInstance tmp=items[0];items[0]=items[count-1];items[count-1]=tmp;
+    IoRenderProposal swap=proposals[0];proposals[0]=proposals[count-1];proposals[count-1]=swap;
+    IoFrame changed=frame;changed.instances=items;changed.proposals=proposals;changed.serial++;
+    assert(renderer_draw(&r,&changed));
+    assert(r.ledger.draw_slots[0]==last_slot && r.ledger.draw_slots[count-1]==first_slot);
+    assert(r.last_instance_upload_bytes==count*sizeof(uint32_t));
+    items[0].transform[12]+=1.f;items[0].version=++changed.serial;
+    proposals[0].version=items[0].version;
+    assert(renderer_draw(&r,&changed));
+    assert(r.last_instance_upload_bytes==count*sizeof(uint32_t)+sizeof(LedgerRecord));
+    assert(r.ledger.records[last_slot].matrix[12]==items[0].transform[12]);
+    LedgerRecord gpu;glBindBuffer(GL_TEXTURE_BUFFER,r.ledger.records_gpu.id);
+    glGetBufferSubData(GL_TEXTURE_BUFFER,last_slot*sizeof(gpu),sizeof(gpu),&gpu);
+    assert(glGetError()==GL_NO_ERROR && gpu.matrix[12]==items[0].transform[12]);
+    changed.serial++;changed.instance_count=count-1;
+    assert(renderer_draw(&r,&changed));
+    changed.serial++;changed.instance_count=count;
+    assert(renderer_draw(&r,&changed));
+    assert(r.ledger.draw_slots[count-1]==first_slot && r.last_instance_upload_bytes==count*sizeof(uint32_t));
+    uint64_t accepted=r.ledger.revision;
+    changed.serial++;changed.grid=NULL;changed.grid_vertex_count=1;
+    assert(!renderer_draw(&r,&changed) && r.ledger.revision==accepted);
+    changed.grid=frame.grid;changed.grid_vertex_count=frame.grid_vertex_count;
+    assert(renderer_draw(&r,&changed) && r.ledger.revision==changed.serial);
+    changed.serial++;changed.ledger_source=frame.ledger_source+1;
+    assert(renderer_draw(&r,&changed) && r.ledger.count==count);
+    assert(r.last_instance_upload_bytes==count*(sizeof(LedgerRecord)+sizeof(uint32_t)));
+    changed.serial++;uint64_t valid=proposals[0].version;proposals[0].version=0;
+    assert(!renderer_draw(&r,&changed) && r.ledger.source==0);
+    proposals[0].version=valid;
+    assert(renderer_draw(&r,&changed) && r.ledger.revision==changed.serial);
+    IoInstance *previous=malloc(count*sizeof(*previous));assert(previous);
+    memcpy(previous,frame.instances,count*sizeof(*previous));
+    assert(io_app_dispatch(app,(IoAction){.kind=IO_ACTION_ORBIT,.x=0.01f}));
+    IoFrame next;assert(io_app_frame(app,1,&next));size_t unchanged=0;
+    for(size_t i=0;i<next.instance_count;i++)for(size_t j=0;j<count;j++){
+        const IoInstance *a=&next.instances[i],*b=&previous[j];
+        if(a->item_id==b->item_id && a->model_id==b->model_id && a->joint_offset==b->joint_offset &&
+           memcmp(a->transform,b->transform,sizeof(a->transform))==0 && memcmp(a->color,b->color,sizeof(a->color))==0){
+            assert(a->version==b->version);unchanged++;break;
+        }
+    }
+    assert(unchanged && renderer_draw(&r,&next));free(previous);
+    free(proposals);free(items);free(baseline);free(incremental);renderer_destroy(&r);io_app_free(app);
+    puts("PASS: ledger rendering, revisions, stable slots, partial updates, and recovery");
 }
 
 static uint32_t item_mesh(const IoFrame *frame,uint64_t item) {
@@ -158,7 +276,7 @@ static void check_variants(void) {
     assert(io_model_get(high,&high_model) && io_model_get(low,&low_model));
     assert(low_model.index_count<high_model.index_count/2);
     assert(renderer_draw(&r,&frame));
-    check_contents(&r.instances,frame.instances,frame.instance_count*sizeof(IoInstance));
+    check_ledger_contents(&r,&frame);
     check_contents(&r.joints,frame.joint_matrices,frame.joint_count*64);
     size_t loaded=r.model_count;
     assert(io_app_dispatch(app,(IoAction){.kind=IO_ACTION_ZOOM,.x=100.f}));
@@ -271,7 +389,7 @@ static void check_camera_depth_sweep(IoApp *app, Renderer *r, unsigned char *pix
         }
         assert(found==2);
         // Use the real path and floor, but remove occluders from this pixel test.
-        IoFrame isolated=frame;isolated.grid_vertex_count=0;isolated.joint_count=0;
+        IoFrame isolated=frame;isolated.ledger_source=0;isolated.grid_vertex_count=0;isolated.joint_count=0;
         isolated.instances=&surfaces[1];isolated.instance_count=1;
         isolated.serial=UINT64_MAX;
         assert(renderer_draw(r,&isolated));
@@ -732,6 +850,8 @@ static void check_reticle_history(void){
 }
 
 int main(int argc,char **argv) {
+    assert(setenv("IO_RENDER_LEDGER","1",1)==0);
+    bool textures=argc==2 && strcmp(argv[1],"--textures")==0;
     bool weapon=argc==2 && strcmp(argv[1],"--weapon")==0;
     bool reticle=argc==2 && strcmp(argv[1],"--reticle")==0;
     bool variants=argc==2 && strcmp(argv[1],"--variants")==0;
@@ -743,6 +863,7 @@ int main(int argc,char **argv) {
     bool pursuit=argc==2 && strcmp(argv[1],"--pursuit")==0;
     bool reactions=argc==2 && strcmp(argv[1],"--reactions")==0;
     bool combat=argc==2 && strcmp(argv[1],"--combat")==0;
+    if(textures)assert(setenv("IO_SCENE","tests/fixtures/texture-residency.json",1)==0);
     if(variants)assert(setenv("IO_SCENE","assets/street-kit/variants-demo.json",1)==0);
     if(game)assert(setenv("IO_SCENE","assets/game/encounter.json",1)==0);
     if(camera)assert(setenv("IO_SCENE","assets/camera/zoom.json",1)==0);
@@ -763,8 +884,9 @@ int main(int argc,char **argv) {
     assert(window);
     SDL_GLContext context=SDL_GL_CreateContext(window);
     assert(context && SDL_GL_MakeCurrent(window,context)==0);
-    if(!camera && !dungeon && !editor && !attention && !pursuit && !combat && !reticle && !weapon)check_hud();
-    if(weapon)check_weapon();
+    if(!textures && !camera && !dungeon && !editor && !attention && !pursuit && !combat && !reticle && !weapon)check_hud();
+    if(textures)check_texture_residency();
+    else if(weapon)check_weapon();
     else if(reticle)check_reticle_history();
     else if(combat)check_combat_aim();
     else if(reactions)check_reaction_meters();
@@ -779,6 +901,7 @@ int main(int argc,char **argv) {
         check_stream(GL_ARRAY_BUFFER);
         check_stream(GL_TEXTURE_BUFFER);
         check_renderer();
+        check_ledger();
     }
     SDL_GL_DeleteContext(context);
     SDL_DestroyWindow(window);

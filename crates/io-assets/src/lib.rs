@@ -3,8 +3,10 @@
 use io_types::Vec3;
 use std::path::Path;
 mod animated;
+mod texture;
 pub mod contract;
 pub use animated::{load_model, Model, PoseSample, PoseWorkspace, Vertex};
+pub use texture::{MaterialPart, Texture};
 
 pub static BOX_VERTICES: [Vec3; 8] = [
     Vec3::new(0., 0., 0.),

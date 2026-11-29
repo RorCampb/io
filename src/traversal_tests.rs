@@ -945,6 +945,90 @@ fn navigation_demo() -> (ModelLibrary, io_world::World, crate::game::Game) {
 }
 
 #[test]
+fn hillside_village_terrain_and_navigation_support_real_actors() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("assets/dungeon/hillside-village.json");
+    let mut library = ModelLibrary::load(&path).unwrap();
+    assert_eq!(library.config.simulation.tick_hz(), 144);
+    assert!(
+        !library.textures.is_empty(),
+        "village must retain its material images"
+    );
+    let config = library.config.terrain.as_ref().unwrap();
+    let (min, max) = config.heights.iter().fold(
+        (f32::INFINITY, f32::NEG_INFINITY),
+        |(a, b), &h| (a.min(h), b.max(h)),
+    );
+    assert!(max - min > 4., "the ground should contain a meaningful slope");
+    let terrain_id = library.names["terrain"] as usize - 1;
+    let max_x = (config.width - 1) as f32 * config.spacing + config.origin[0];
+    let max_y = (config.depth - 1) as f32 * config.spacing + config.origin[1];
+    let mut world = demo::world(&library).unwrap();
+    let terrain = world.terrain().unwrap();
+    for vertex in library.models[terrain_id].vertices() {
+        let p = vertex.position;
+        assert!(p.x >= -0.0001 && p.x <= max_x + 0.0001 && p.y >= -0.0001 && p.y <= max_y + 0.0001);
+        assert!(
+            (terrain.height(p.x.clamp(0., max_x), p.y.clamp(0., max_y)).unwrap() - p.z).abs()
+                < 0.0001,
+            "render and physical terrain differ at {p:?}"
+        );
+    }
+    for actor in world.items().iter().filter(|i| i.character_body.is_some()) {
+        assert!(
+            io_world::character_support(
+                &world,
+                Some(actor.id),
+                actor.transform.anchor,
+                actor.character_body.unwrap(),
+                io_world::SupportProbe::CONTACT,
+            )
+            .unwrap()
+            .is_some(),
+            "actor {} must start supported", actor.id
+        );
+    }
+    // Exercise actual world queries, planning and motor movement without relying
+    // on a background worker's wall-clock scheduling in this deterministic test.
+    let navigation = library
+        .config
+        .traversal
+        .as_mut()
+        .unwrap()
+        .navigation
+        .as_mut()
+        .unwrap();
+    assert_eq!(navigation.agents.len(), 90);
+    navigation.planning = io_traversal::PlanningMode::Inline;
+    navigation
+        .agents
+        .retain(|a| a.item == "villager-01" || a.item == "villager-09");
+    let mut game = demo::game(&library, &world).unwrap();
+    let starts: Vec<_> = game
+        .traversal()
+        .unwrap()
+        .navigation_status()
+        .iter()
+        .map(|(id, _, _)| (*id, world.item(*id).unwrap().transform.anchor))
+        .collect();
+    assert_eq!(starts.len(), 2);
+    for _ in 0..720 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+    }
+    for (id, start) in starts {
+        let position = world.item(id).unwrap().transform.anchor;
+        assert!(
+            (position - start).dot(position - start) > 4.,
+            "actor {id} did not move: {position:?}"
+        );
+        assert!(
+            (position.z - start.z).abs() > 0.1,
+            "actor {id} did not traverse the slope"
+        );
+    }
+}
+
+#[test]
 fn navigation_scout_enters_passage_and_chamber_without_rendering() {
     use io_traversal::NavigationStatus;
     let (_, mut world, mut game) = navigation_demo();

@@ -84,6 +84,17 @@ and peak process RSS (macOS bytes). Buffer capacity is logical storage, not meas
 physical GPU memory. RSS includes startup and warm-up; watch mode's preview can
 raise its peak. Compare memory results from unattended runs.
 
+Each sample also reports active simulation items, model draw calls, submitted
+triangles, and instance, joint, and grid stream upload bytes. Model draw calls
+and triangle counts cover the instanced model pass; they exclude the grid, HUD,
+selection outlines, and effects. Submitted triangles are counted before GPU
+clipping and culling, not the number that reached rasterization. Stream upload
+bytes count CPU data passed to OpenGL, not driver-internal copies or texture and
+static-model uploads. A cached frame can report zero stream uploads.
+With the render ledger, instance upload bytes include changed GPU records and
+the per-frame draw-slot list; buffer capacity includes both ledger buffers.
+See [render ledger](render-ledger.md) for its retention and synchronization rules.
+
 Repeat comparisons on the same machine, power conditions, framebuffer resolution,
 MSAA, scene, warm-up length, and build profile. Keep other heavy workloads closed.
 Use the same watch setting for comparisons. Investigate consistent regressions

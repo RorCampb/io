@@ -83,9 +83,31 @@ Packages cannot import other packages or reference another package's meshes.
   the package directory. External glTF buffers/images must also stay within it.
   Dependency URIs must be unencoded local paths; data URIs are allowed. Required
   glTF extensions are rejected. These checks are not a hostile-content sandbox.
-- Textures and nonopaque materials are unsupported. Supported material factors
-  include base color and emission; geometry uses triangles. Unsupported imported
-  features fail rather than being advertised as supported by the manifest.
+- Opaque base-color, normal and metallic/roughness textures using `TEXCOORD_0`
+  are supported. Nonopaque materials, occlusion and emissive textures are not.
+  Images must decode to 8-bit channels. Unsupported features are rejected.
+- The model loader retains glTF `TEXCOORD_0` as two floats per vertex, including
+  coordinates outside 0..1. Missing coordinates default to zero for untextured
+  geometry; textured primitives require UVs.
+
+The loader keeps material assignments per index range and deduplicates identical
+decoded textures (including sampler settings) across the scene's models. Image
+pixels are currently decoded and kept in CPU memory at scene load; disk streaming
+is not implemented. Rust uses nearby `WorldView` queries for all cameras to
+publish a deduplicated set of desired texture IDs. Queries refresh at most twice
+per second unless camera regions change substantially. A visible draw can upload
+a texture immediately if it is not ready; off-screen demand preloads at most one
+image per render call. The OpenGL cache evicts textures unused for two seconds
+when its 256 MiB approximate, mip-inclusive soft budget is exceeded. Demanded and
+recently drawn textures remain resident even above that budget. The budget tracks
+logical image sizes, not actual GPU allocation.
+
+Base-color images are sampled as sRGB; normal and metallic/roughness maps are
+sampled as linear data. Normal mapping uses a tangent frame derived from screen
+derivatives. Roughness and metallic influence a simple directional specular term;
+this is not a complete physically based glTF material implementation. Material
+colors and emission remain stored per vertex. Texture eviction does not unload
+CPU images or change the existing geometry cache.
 
 Appearances use the same [render variant contract](render-variants.md) as inline
 scenes: `base_asset`, decreasing `lods` thresholds, optional named `states`, and

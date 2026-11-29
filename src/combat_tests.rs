@@ -1133,3 +1133,50 @@ fn weapon_swing_clips_drive_distinct_upper_body_poses() {
         "both authored clips must produce distinct off-hand poses: {dot}"
     );
 }
+
+#[test]
+fn village_battle_has_moving_residents_and_live_encounters_in_both_taverns() {
+    for scene in ["village-battle.json", "medieval-village.json"] {
+        for (x, side) in [(20., "west"), (76., "east")] {
+            let mut library = ModelLibrary::load(
+                &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("assets/dungeon").join(scene),
+            )
+            .unwrap();
+            library.config.items.iter_mut().find(|i| i.name == "hero").unwrap().position =
+                [x, 49., 0.];
+            let resident_index = library.config.items.iter().position(|i| i.name == "villager-01").unwrap();
+            let mut world = demo::world(&library).unwrap();
+            let mut game = demo::game(&library, &world).unwrap();
+            let player = game.traversal().unwrap().player();
+            let body = world.item(player).unwrap().character_body.unwrap();
+            assert!(
+                io_world::character_supported_segment(
+                    &world,
+                    Some(player),
+                    io_types::Vec3::new(x + 2., 39., 0.),
+                    io_types::Vec3::new(x + 2., 44., 0.),
+                    body,
+                ),
+                "{side} tavern entrance must be walkable"
+            );
+            let resident = world.items()[resident_index].id;
+            let initial = world.item(resident).unwrap().transform.anchor;
+            for _ in 0..600 {
+                step(&mut world, &mut game, 1);
+            }
+            let moved = world.item(resident).unwrap().transform.anchor - initial;
+            assert!(moved.dot(moved) > 0.25, "resident did not patrol in {side} scenario");
+            let traversal = game.traversal().unwrap();
+            assert!(
+                traversal.battle_reports() > 0,
+                "{side} enemies did not spot the player: {:?}",
+                traversal.battle_diagnostics()
+            );
+            assert!(
+                traversal.combat().unwrap().last_hit.is_some(),
+                "{side} encounter did not land a hit"
+            );
+        }
+    }
+}

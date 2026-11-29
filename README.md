@@ -111,6 +111,25 @@ For the configurable rigid-body wall-impact demo:
 ./build/release/io --scene assets/physics/impact.json
 ```
 
+For a playable village with patrolling residents and real-time tavern fights:
+
+```sh
+./build/release/io --scene assets/dungeon/village-battle.json
+```
+
+To use the adapted Medieval Village MegaKit buildings and props, use
+`--scene assets/dungeon/medieval-village.json` instead.
+
+See [Village Battle](docs/village-battle.md) for controls, benchmarking, and limits.
+
+For a textured hillside village with five neighborhoods and navigating residents:
+
+```sh
+./build/release/io --scene assets/dungeon/hillside-village.json
+```
+
+See [Hillside Village](docs/hillside-village.md) for controls and scene details.
+
 See [Physics](docs/physics.md) for components, scene generation, headless CPU
 benchmarks, and the limits of the in-house box/sphere solver.
 See [Contact Work Diagnostics](docs/contact-diagnostics.md) for opt-in

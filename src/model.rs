@@ -8,9 +8,15 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+pub struct GpuTexture {
+    pub image: std::sync::Arc<io_assets::Texture>,
+    pub srgb: bool,
+}
 pub struct ModelLibrary {
     pub config: SceneConfig,
     pub models: Vec<std::sync::Arc<Model>>,
+    pub textures: Vec<GpuTexture>,
+    pub model_parts: Vec<Vec<io_assets::MaterialPart>>,
     pub names: HashMap<String, u32>,
     pub appearances: Vec<Appearance>,
     pub appearance_names: HashMap<String, AppearanceId>,
@@ -59,16 +65,38 @@ impl ModelLibrary {
             config.appearances.extend(appearances);
         }
         let mut models = Vec::new();
+        let mut textures: Vec<GpuTexture> = Vec::new();
+        let mut shared_images = HashMap::<std::sync::Arc<io_assets::Texture>, std::sync::Arc<io_assets::Texture>>::new();
+        let mut texture_ids = HashMap::<(std::sync::Arc<io_assets::Texture>, bool), u32>::new();
+        let mut model_parts = Vec::new();
         let mut names = HashMap::new();
         for asset in &config.assets {
             if asset.name.is_empty() || names.contains_key(&asset.name) {
                 return Err(format!("duplicate asset: {}", asset.name));
             }
-            let model = match asset.source()? {
+            let mut model = match asset.source()? {
                 MeshSource::File(file) => load_model(&directory.join(file))?,
                 MeshSource::Builtin(BuiltinMesh::Box) => Model::unit_box(),
             };
             asset.validate_model(&model)?;
+            model.intern_textures(|image| {
+                let shared = shared_images.entry(image.clone()).or_insert(image).clone();
+                (0, shared)
+            });
+            let parts = model.parts().iter().copied().map(|mut part| {
+                for (id, srgb) in [(&mut part.base_texture, true), (&mut part.normal_texture, false), (&mut part.metallic_roughness_texture, false)] {
+                    if *id == 0 { continue; }
+                    let image = model.textures()[(*id - 1) as usize].clone();
+                    let key = (image.clone(), srgb);
+                    *id = *texture_ids.entry(key).or_insert_with(|| {
+                        let id = u32::try_from(textures.len() + 1).expect("too many textures");
+                        textures.push(GpuTexture { image, srgb });
+                        id
+                    });
+                }
+                part
+            }).collect();
+            model_parts.push(parts);
             eprintln!(
                 "Loaded {}: {} triangles, {} joints, {} clips",
                 asset.name,
@@ -105,6 +133,8 @@ impl ModelLibrary {
         Ok(Self {
             config,
             models,
+            textures,
+            model_parts,
             names,
             appearances,
             appearance_names,

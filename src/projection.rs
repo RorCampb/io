@@ -25,12 +25,22 @@ pub struct Instance {
     pub transform: [f32; 16],
     pub color: [f32; 3],
     pub joint_offset: u32,
+    pub version: u64,
+}
+/// Compact per-frame proposal; the matching instance is read only on a miss.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RenderProposal {
+    pub item_id: u64,
+    pub version: u64,
+    pub model_id: u32,
 }
 #[derive(Default)]
 pub struct Frame {
     active_ids: std::collections::HashSet<u64>,
     poses: HashMap<io_types::pose::SkeletonId, PoseScratch>,
     pub instances: Vec<Instance>,
+    pub proposals: Vec<RenderProposal>,
     pub grid: Vec<Vec3>,
     pub guide_ends: [usize; 3],
     pub clip_from_world: [f32; 16],
@@ -39,6 +49,8 @@ pub struct Frame {
     pub joint_matrices: Vec<[f32; 16]>,
     lod_choices: HashMap<u64, LodChoice>,
     next_lod_choices: HashMap<u64, LodChoice>,
+    ledger_records: Vec<Option<Instance>>,
+    pub ledger_source: u64,
 }
 impl Frame {
     #[allow(clippy::too_many_arguments)]
@@ -69,6 +81,15 @@ impl Frame {
         let view = camera.view();
         self.clip_from_world = view.matrix();
         let candidates = world.query(camera.target(), view.radius);
+        static ENABLE_LEDGER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        self.ledger_source = if *ENABLE_LEDGER.get_or_init(|| std::env::var("IO_RENDER_LEDGER").as_deref() == Ok("1")) {
+            world.changes().map_or(0, |changes| changes.identity())
+        } else {
+            0
+        };
+        if self.ledger_source != 0 {
+            self.ledger_records.resize(world.items().len(), None);
+        }
         self.candidate_count = candidates.len();
         for id in candidates {
             let item = &world.items()[id];
@@ -202,18 +223,38 @@ impl Frame {
                 } else {
                     item.render_transform(blend)
                 };
-                self.instances.push(Instance {
+                let mut instance = Instance {
                     item_id: item.id,
                     model_id: variant.mesh_id,
                     transform,
                     color: renderable.color(item.simulated_ticks),
                     joint_offset,
-                });
+                    version: 0,
+                };
+                if self.ledger_source != 0 {
+                    if let Some(previous) = self.ledger_records[id] {
+                        let mut comparable = previous;
+                        comparable.version = 0;
+                        instance.version = if comparable == instance { previous.version } else { serial };
+                    } else {
+                        instance.version = serial;
+                    }
+                    self.ledger_records[id] = Some(instance);
+                }
+                self.instances.push(instance);
             }
         }
         std::mem::swap(&mut self.lod_choices, &mut self.next_lod_choices);
         self.instances
             .sort_unstable_by_key(|i| (i.model_id, i.item_id));
+        self.proposals.clear();
+        if self.ledger_source != 0 {
+            self.proposals.extend(self.instances.iter().map(|instance| RenderProposal {
+                item_id: instance.item_id,
+                version: instance.version,
+                model_id: instance.model_id,
+            }));
+        }
         if grid {
             self.build_grid(world, camera);
         }

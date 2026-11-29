@@ -1,0 +1,2540 @@
+{
+  "version": 1,
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "dimensions": [
+    120,
+    120,
+    30
+  ],
+  "simulation": {
+    "tick_hz": 60
+  },
+  "camera": {
+    "target": [
+      50,
+      34,
+      1.33
+    ],
+    "follow": "hero",
+    "zoom": 3,
+    "render_distance": 120,
+    "orbit": {
+      "target_height_fraction": 0.7,
+      "min_distance": 0.4,
+      "max_distance": 35,
+      "clearance": 0.12,
+      "response_seconds": 0.18,
+      "lookahead_seconds": 0
+    },
+    "projection": {
+      "type": "zoom_perspective",
+      "start_zoom": 1.5,
+      "end_zoom": 5,
+      "vertical_fov_degrees": 45,
+      "near_clip": 0.05,
+      "smoothing_seconds": 0.16
+    }
+  },
+  "portals": [],
+  "interiors": [],
+  "assets": [
+    {
+      "name": "stone",
+      "builtin": "box"
+    },
+    {
+      "name": "house",
+      "file": "../villages/house.gltf"
+    },
+    {
+      "name": "tree",
+      "file": "../villages/tree.gltf"
+    }
+  ],
+  "packages": [
+    {
+      "namespace": "mixamo",
+      "file": "../action-adventure/package.json"
+    }
+  ],
+  "items": [
+    {
+      "name": "ground",
+      "asset": "stone",
+      "position": [
+        0,
+        0,
+        -0.5
+      ],
+      "scale": [
+        100,
+        100,
+        0.5
+      ],
+      "tint": [
+        0.28,
+        0.4,
+        0.23
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            50.0,
+            50.0,
+            0.25
+          ]
+        },
+        "offset": [
+          50.0,
+          50.0,
+          0.25
+        ]
+      }
+    },
+    {
+      "name": "main-street",
+      "asset": "stone",
+      "position": [
+        7,
+        29,
+        0.01
+      ],
+      "scale": [
+        86,
+        10,
+        0.025
+      ],
+      "tint": [
+        0.48,
+        0.43,
+        0.33
+      ]
+    },
+    {
+      "name": "cross-street",
+      "asset": "stone",
+      "position": [
+        45,
+        7,
+        0.012
+      ],
+      "scale": [
+        10,
+        80,
+        0.025
+      ],
+      "tint": [
+        0.48,
+        0.43,
+        0.33
+      ]
+    },
+    {
+      "name": "square",
+      "asset": "stone",
+      "position": [
+        37,
+        38,
+        0.013
+      ],
+      "scale": [
+        26,
+        20,
+        0.025
+      ],
+      "tint": [
+        0.53,
+        0.48,
+        0.37
+      ]
+    },
+    {
+      "name": "home-0-0",
+      "asset": "house",
+      "position": [
+        13,
+        70,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-0-1",
+      "asset": "house",
+      "position": [
+        29,
+        70,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-0-2",
+      "asset": "house",
+      "position": [
+        45,
+        70,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-0-3",
+      "asset": "house",
+      "position": [
+        61,
+        70,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-0-4",
+      "asset": "house",
+      "position": [
+        77,
+        70,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-0-5",
+      "asset": "house",
+      "position": [
+        91,
+        70,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-1-0",
+      "asset": "house",
+      "position": [
+        13,
+        84,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-1-1",
+      "asset": "house",
+      "position": [
+        29,
+        84,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-1-2",
+      "asset": "house",
+      "position": [
+        45,
+        84,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-1-3",
+      "asset": "house",
+      "position": [
+        61,
+        84,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-1-4",
+      "asset": "house",
+      "position": [
+        77,
+        84,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "home-1-5",
+      "asset": "house",
+      "position": [
+        91,
+        84,
+        0
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            3,
+            2
+          ]
+        },
+        "offset": [
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "name": "tree-0",
+      "asset": "tree",
+      "position": [
+        7,
+        10,
+        0
+      ]
+    },
+    {
+      "name": "tree-1",
+      "asset": "tree",
+      "position": [
+        21,
+        12,
+        0
+      ]
+    },
+    {
+      "name": "tree-2",
+      "asset": "tree",
+      "position": [
+        79,
+        12,
+        0
+      ]
+    },
+    {
+      "name": "tree-3",
+      "asset": "tree",
+      "position": [
+        93,
+        12,
+        0
+      ]
+    },
+    {
+      "name": "tree-4",
+      "asset": "tree",
+      "position": [
+        7,
+        56,
+        0
+      ]
+    },
+    {
+      "name": "tree-5",
+      "asset": "tree",
+      "position": [
+        93,
+        57,
+        0
+      ]
+    },
+    {
+      "name": "tree-6",
+      "asset": "tree",
+      "position": [
+        11,
+        95,
+        0
+      ]
+    },
+    {
+      "name": "tree-7",
+      "asset": "tree",
+      "position": [
+        87,
+        95,
+        0
+      ]
+    },
+    {
+      "name": "west-tavern-floor",
+      "asset": "stone",
+      "position": [
+        13,
+        42,
+        0.03
+      ],
+      "scale": [
+        18,
+        16,
+        0.04
+      ],
+      "tint": [
+        0.4,
+        0.3,
+        0.2
+      ]
+    },
+    {
+      "name": "west-tavern-back",
+      "asset": "stone",
+      "position": [
+        13,
+        57.4,
+        0
+      ],
+      "scale": [
+        18,
+        0.6,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            9.0,
+            0.3,
+            2.0
+          ]
+        },
+        "offset": [
+          9.0,
+          0.3,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "west-tavern-left",
+      "asset": "stone",
+      "position": [
+        13,
+        42,
+        0
+      ],
+      "scale": [
+        0.6,
+        16,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.3,
+            8.0,
+            2.0
+          ]
+        },
+        "offset": [
+          0.3,
+          8.0,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "west-tavern-right",
+      "asset": "stone",
+      "position": [
+        30.4,
+        42,
+        0
+      ],
+      "scale": [
+        0.6,
+        16,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.3,
+            8.0,
+            2.0
+          ]
+        },
+        "offset": [
+          0.3,
+          8.0,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "west-tavern-front-left",
+      "asset": "stone",
+      "position": [
+        13,
+        42,
+        0
+      ],
+      "scale": [
+        7,
+        0.6,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            0.3,
+            2.0
+          ]
+        },
+        "offset": [
+          3.5,
+          0.3,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "west-tavern-front-right",
+      "asset": "stone",
+      "position": [
+        24,
+        42,
+        0
+      ],
+      "scale": [
+        7,
+        0.6,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            0.3,
+            2.0
+          ]
+        },
+        "offset": [
+          3.5,
+          0.3,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "west-sign",
+      "asset": "stone",
+      "position": [
+        20.5,
+        41.75,
+        3.2
+      ],
+      "scale": [
+        3,
+        0.25,
+        0.55
+      ],
+      "tint": [
+        0.72,
+        0.47,
+        0.18
+      ]
+    },
+    {
+      "name": "west-bar",
+      "asset": "stone",
+      "position": [
+        15,
+        54,
+        0
+      ],
+      "scale": [
+        6,
+        1,
+        1.15
+      ],
+      "tint": [
+        0.38,
+        0.25,
+        0.16
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.0,
+            0.5,
+            0.575
+          ]
+        },
+        "offset": [
+          3.0,
+          0.5,
+          0.575
+        ]
+      }
+    },
+    {
+      "name": "west-table-0",
+      "asset": "stone",
+      "position": [
+        16,
+        46,
+        0
+      ],
+      "scale": [
+        1.4,
+        1.4,
+        0.8
+      ],
+      "tint": [
+        0.38,
+        0.25,
+        0.16
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.7,
+            0.7,
+            0.4
+          ]
+        },
+        "offset": [
+          0.7,
+          0.7,
+          0.4
+        ]
+      }
+    },
+    {
+      "name": "west-table-1",
+      "asset": "stone",
+      "position": [
+        25,
+        46,
+        0
+      ],
+      "scale": [
+        1.4,
+        1.4,
+        0.8
+      ],
+      "tint": [
+        0.38,
+        0.25,
+        0.16
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.7,
+            0.7,
+            0.4
+          ]
+        },
+        "offset": [
+          0.7,
+          0.7,
+          0.4
+        ]
+      }
+    },
+    {
+      "name": "west-table-2",
+      "asset": "stone",
+      "position": [
+        21,
+        52,
+        0
+      ],
+      "scale": [
+        1.4,
+        1.4,
+        0.8
+      ],
+      "tint": [
+        0.38,
+        0.25,
+        0.16
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.7,
+            0.7,
+            0.4
+          ]
+        },
+        "offset": [
+          0.7,
+          0.7,
+          0.4
+        ]
+      }
+    },
+    {
+      "name": "east-tavern-floor",
+      "asset": "stone",
+      "position": [
+        69,
+        42,
+        0.03
+      ],
+      "scale": [
+        18,
+        16,
+        0.04
+      ],
+      "tint": [
+        0.4,
+        0.3,
+        0.2
+      ]
+    },
+    {
+      "name": "east-tavern-back",
+      "asset": "stone",
+      "position": [
+        69,
+        57.4,
+        0
+      ],
+      "scale": [
+        18,
+        0.6,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            9.0,
+            0.3,
+            2.0
+          ]
+        },
+        "offset": [
+          9.0,
+          0.3,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "east-tavern-left",
+      "asset": "stone",
+      "position": [
+        69,
+        42,
+        0
+      ],
+      "scale": [
+        0.6,
+        16,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.3,
+            8.0,
+            2.0
+          ]
+        },
+        "offset": [
+          0.3,
+          8.0,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "east-tavern-right",
+      "asset": "stone",
+      "position": [
+        86.4,
+        42,
+        0
+      ],
+      "scale": [
+        0.6,
+        16,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.3,
+            8.0,
+            2.0
+          ]
+        },
+        "offset": [
+          0.3,
+          8.0,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "east-tavern-front-left",
+      "asset": "stone",
+      "position": [
+        69,
+        42,
+        0
+      ],
+      "scale": [
+        7,
+        0.6,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            0.3,
+            2.0
+          ]
+        },
+        "offset": [
+          3.5,
+          0.3,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "east-tavern-front-right",
+      "asset": "stone",
+      "position": [
+        80,
+        42,
+        0
+      ],
+      "scale": [
+        7,
+        0.6,
+        4
+      ],
+      "tint": [
+        0.69,
+        0.59,
+        0.42
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.5,
+            0.3,
+            2.0
+          ]
+        },
+        "offset": [
+          3.5,
+          0.3,
+          2.0
+        ]
+      }
+    },
+    {
+      "name": "east-sign",
+      "asset": "stone",
+      "position": [
+        76.5,
+        41.75,
+        3.2
+      ],
+      "scale": [
+        3,
+        0.25,
+        0.55
+      ],
+      "tint": [
+        0.72,
+        0.47,
+        0.18
+      ]
+    },
+    {
+      "name": "east-bar",
+      "asset": "stone",
+      "position": [
+        71,
+        54,
+        0
+      ],
+      "scale": [
+        6,
+        1,
+        1.15
+      ],
+      "tint": [
+        0.38,
+        0.25,
+        0.16
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            3.0,
+            0.5,
+            0.575
+          ]
+        },
+        "offset": [
+          3.0,
+          0.5,
+          0.575
+        ]
+      }
+    },
+    {
+      "name": "east-table-0",
+      "asset": "stone",
+      "position": [
+        72,
+        46,
+        0
+      ],
+      "scale": [
+        1.4,
+        1.4,
+        0.8
+      ],
+      "tint": [
+        0.38,
+        0.25,
+        0.16
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.7,
+            0.7,
+            0.4
+          ]
+        },
+        "offset": [
+          0.7,
+          0.7,
+          0.4
+        ]
+      }
+    },
+    {
+      "name": "east-table-1",
+      "asset": "stone",
+      "position": [
+        81,
+        46,
+        0
+      ],
+      "scale": [
+        1.4,
+        1.4,
+        0.8
+      ],
+      "tint": [
+        0.38,
+        0.25,
+        0.16
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.7,
+            0.7,
+            0.4
+          ]
+        },
+        "offset": [
+          0.7,
+          0.7,
+          0.4
+        ]
+      }
+    },
+    {
+      "name": "east-table-2",
+      "asset": "stone",
+      "position": [
+        77,
+        52,
+        0
+      ],
+      "scale": [
+        1.4,
+        1.4,
+        0.8
+      ],
+      "tint": [
+        0.38,
+        0.25,
+        0.16
+      ],
+      "physics_body": {
+        "type": "static"
+      },
+      "collider": {
+        "shape": {
+          "type": "box",
+          "half_extents": [
+            0.7,
+            0.7,
+            0.4
+          ]
+        },
+        "offset": [
+          0.7,
+          0.7,
+          0.4
+        ]
+      }
+    },
+    {
+      "name": "hero",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        50,
+        34,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.35,
+        0.75,
+        1.0
+      ]
+    },
+    {
+      "name": "villager-01",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        12,
+        64,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7,
+        0.78,
+        0.95
+      ]
+    },
+    {
+      "name": "villager-02",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        27,
+        64,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.83,
+        0.7,
+        0.48
+      ]
+    },
+    {
+      "name": "villager-03",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        42,
+        64,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.63,
+        0.82,
+        0.63
+      ]
+    },
+    {
+      "name": "villager-04",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        57,
+        64,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8,
+        0.62,
+        0.72
+      ]
+    },
+    {
+      "name": "villager-05",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        72,
+        64,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7,
+        0.78,
+        0.95
+      ]
+    },
+    {
+      "name": "villager-06",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        87,
+        64,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.83,
+        0.7,
+        0.48
+      ]
+    },
+    {
+      "name": "villager-07",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        12,
+        38,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.63,
+        0.82,
+        0.63
+      ]
+    },
+    {
+      "name": "villager-08",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        27,
+        38,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8,
+        0.62,
+        0.72
+      ]
+    },
+    {
+      "name": "villager-09",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        42,
+        38,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.7,
+        0.78,
+        0.95
+      ]
+    },
+    {
+      "name": "villager-10",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        57,
+        38,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.83,
+        0.7,
+        0.48
+      ]
+    },
+    {
+      "name": "villager-11",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        72,
+        38,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.63,
+        0.82,
+        0.63
+      ]
+    },
+    {
+      "name": "villager-12",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        87,
+        38,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.8,
+        0.62,
+        0.72
+      ]
+    },
+    {
+      "name": "west-raider-1",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        18,
+        50,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.92,
+        0.35,
+        0.23
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "west-raider-2",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        23,
+        49,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.92,
+        0.35,
+        0.23
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "west-raider-3",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        26,
+        54,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.92,
+        0.35,
+        0.23
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "east-raider-1",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        74,
+        50,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.92,
+        0.35,
+        0.23
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "east-raider-2",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        79,
+        49,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.92,
+        0.35,
+        0.23
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "east-raider-3",
+      "appearance": "mixamo/x_bot",
+      "position": [
+        82,
+        54,
+        0
+      ],
+      "character_body": {
+        "radius": 0.35,
+        "height": 1.9,
+        "max_slope": 0.8
+      },
+      "animation": {
+        "clip": "idle",
+        "speed": 1
+      },
+      "tint": [
+        0.92,
+        0.35,
+        0.23
+      ],
+      "rotation_xyzw": [
+        0,
+        0,
+        1,
+        0
+      ]
+    }
+  ],
+  "traversal": {
+    "player": "hero",
+    "walk_speed": 4.2,
+    "crouch_speed": 1.2,
+    "jump_speed": 4.5,
+    "gravity": 9.81,
+    "standing_height": 1.9,
+    "crouch_height": 1.15,
+    "turn_speed": 8,
+    "blend_seconds": 0.12,
+    "clips": {
+      "idle": {
+        "clip": "idle",
+        "speed": 1,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "walk": {
+        "clip": "running_in_place",
+        "speed": 1.05,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "crouch_idle": {
+        "clip": "crouched_sneaking_left",
+        "speed": 0,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "crouch_walk": {
+        "clip": "crouched_sneaking_left",
+        "speed": 1.14,
+        "looping": true,
+        "fixed_root_height": false
+      },
+      "jump": {
+        "clip": "jumping_up",
+        "speed": 1,
+        "looping": false,
+        "fixed_root_height": true
+      },
+      "fall": {
+        "clip": "falling_idle",
+        "speed": 1,
+        "looping": true,
+        "fixed_root_height": true
+      },
+      "land": {
+        "clip": "hard_landing",
+        "speed": 1,
+        "looping": false,
+        "fixed_root_height": false
+      }
+    },
+    "locomotion_profiles": {
+      "dungeon_guard": {
+        "walk_speed": 3.5,
+        "crouch_speed": 1.2,
+        "jump_speed": 4.5,
+        "gravity": 9.81,
+        "standing_height": 1.9,
+        "crouch_height": 1.15,
+        "turn_speed": 8,
+        "blend_seconds": 0.12,
+        "clips": {
+          "idle": {
+            "clip": "idle",
+            "speed": 1,
+            "looping": true,
+            "fixed_root_height": false
+          },
+          "walk": {
+            "clip": "running_in_place",
+            "speed": 1.05,
+            "looping": true,
+            "fixed_root_height": false
+          },
+          "crouch_idle": {
+            "clip": "crouched_sneaking_left",
+            "speed": 0,
+            "looping": true,
+            "fixed_root_height": false
+          },
+          "crouch_walk": {
+            "clip": "crouched_sneaking_left",
+            "speed": 1.14,
+            "looping": true,
+            "fixed_root_height": false
+          },
+          "jump": {
+            "clip": "jumping_up",
+            "speed": 1,
+            "looping": false,
+            "fixed_root_height": true
+          },
+          "fall": {
+            "clip": "falling_idle",
+            "speed": 1,
+            "looping": true,
+            "fixed_root_height": true
+          },
+          "land": {
+            "clip": "hard_landing",
+            "speed": 1,
+            "looping": false,
+            "fixed_root_height": false
+          }
+        }
+      },
+      "villager": {
+        "walk_speed": 1.6,
+        "crouch_speed": 1.2,
+        "jump_speed": 4.5,
+        "gravity": 9.81,
+        "standing_height": 1.9,
+        "crouch_height": 1.15,
+        "turn_speed": 8,
+        "blend_seconds": 0.12,
+        "clips": {
+          "idle": {
+            "clip": "idle",
+            "speed": 1,
+            "looping": true,
+            "fixed_root_height": false
+          },
+          "walk": {
+            "clip": "running_in_place",
+            "speed": 0.65,
+            "looping": true,
+            "fixed_root_height": false
+          },
+          "crouch_idle": {
+            "clip": "crouched_sneaking_left",
+            "speed": 0,
+            "looping": true,
+            "fixed_root_height": false
+          },
+          "crouch_walk": {
+            "clip": "crouched_sneaking_left",
+            "speed": 1.14,
+            "looping": true,
+            "fixed_root_height": false
+          },
+          "jump": {
+            "clip": "jumping_up",
+            "speed": 1,
+            "looping": false,
+            "fixed_root_height": true
+          },
+          "fall": {
+            "clip": "falling_idle",
+            "speed": 1,
+            "looping": true,
+            "fixed_root_height": true
+          },
+          "land": {
+            "clip": "hard_landing",
+            "speed": 1,
+            "looping": false,
+            "fixed_root_height": false
+          }
+        }
+      }
+    },
+    "navigation": {
+      "domain": {
+        "origin": [
+          1,
+          1,
+          0
+        ],
+        "size": [
+          98,
+          98
+        ],
+        "cell_size": 1.0
+      },
+      "planning": "background",
+      "expansions_per_tick": 24,
+      "agents": [
+        {
+          "item": "villager-01",
+          "goal": [
+            17,
+            64,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                17,
+                64,
+                0
+              ],
+              [
+                17,
+                60,
+                0
+              ],
+              [
+                12,
+                60,
+                0
+              ],
+              [
+                12,
+                64,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-02",
+          "goal": [
+            32,
+            64,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                32,
+                64,
+                0
+              ],
+              [
+                32,
+                60,
+                0
+              ],
+              [
+                27,
+                60,
+                0
+              ],
+              [
+                27,
+                64,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-03",
+          "goal": [
+            47,
+            64,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                47,
+                64,
+                0
+              ],
+              [
+                47,
+                60,
+                0
+              ],
+              [
+                42,
+                60,
+                0
+              ],
+              [
+                42,
+                64,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-04",
+          "goal": [
+            62,
+            64,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                62,
+                64,
+                0
+              ],
+              [
+                62,
+                60,
+                0
+              ],
+              [
+                57,
+                60,
+                0
+              ],
+              [
+                57,
+                64,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-05",
+          "goal": [
+            77,
+            64,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                77,
+                64,
+                0
+              ],
+              [
+                77,
+                60,
+                0
+              ],
+              [
+                72,
+                60,
+                0
+              ],
+              [
+                72,
+                64,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-06",
+          "goal": [
+            92,
+            64,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                92,
+                64,
+                0
+              ],
+              [
+                92,
+                60,
+                0
+              ],
+              [
+                87,
+                60,
+                0
+              ],
+              [
+                87,
+                64,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-07",
+          "goal": [
+            17,
+            38,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                17,
+                38,
+                0
+              ],
+              [
+                17,
+                34,
+                0
+              ],
+              [
+                12,
+                34,
+                0
+              ],
+              [
+                12,
+                38,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-08",
+          "goal": [
+            32,
+            38,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                32,
+                38,
+                0
+              ],
+              [
+                32,
+                34,
+                0
+              ],
+              [
+                27,
+                34,
+                0
+              ],
+              [
+                27,
+                38,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-09",
+          "goal": [
+            47,
+            38,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                47,
+                38,
+                0
+              ],
+              [
+                47,
+                34,
+                0
+              ],
+              [
+                42,
+                34,
+                0
+              ],
+              [
+                42,
+                38,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-10",
+          "goal": [
+            62,
+            38,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                62,
+                38,
+                0
+              ],
+              [
+                62,
+                34,
+                0
+              ],
+              [
+                57,
+                34,
+                0
+              ],
+              [
+                57,
+                38,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-11",
+          "goal": [
+            77,
+            38,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                77,
+                38,
+                0
+              ],
+              [
+                77,
+                34,
+                0
+              ],
+              [
+                72,
+                34,
+                0
+              ],
+              [
+                72,
+                38,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "villager-12",
+          "goal": [
+            92,
+            38,
+            0
+          ],
+          "locomotion_profile": "villager",
+          "can_crouch": true,
+          "on_arrival": {
+            "type": "patrol",
+            "points": [
+              [
+                92,
+                38,
+                0
+              ],
+              [
+                92,
+                34,
+                0
+              ],
+              [
+                87,
+                34,
+                0
+              ],
+              [
+                87,
+                38,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "item": "west-raider-1",
+          "goal": [
+            18,
+            50,
+            0
+          ],
+          "locomotion_profile": "dungeon_guard",
+          "can_crouch": true
+        },
+        {
+          "item": "west-raider-2",
+          "goal": [
+            23,
+            49,
+            0
+          ],
+          "locomotion_profile": "dungeon_guard",
+          "can_crouch": true
+        },
+        {
+          "item": "west-raider-3",
+          "goal": [
+            26,
+            54,
+            0
+          ],
+          "locomotion_profile": "dungeon_guard",
+          "can_crouch": true
+        },
+        {
+          "item": "east-raider-1",
+          "goal": [
+            74,
+            50,
+            0
+          ],
+          "locomotion_profile": "dungeon_guard",
+          "can_crouch": true
+        },
+        {
+          "item": "east-raider-2",
+          "goal": [
+            79,
+            49,
+            0
+          ],
+          "locomotion_profile": "dungeon_guard",
+          "can_crouch": true
+        },
+        {
+          "item": "east-raider-3",
+          "goal": [
+            82,
+            54,
+            0
+          ],
+          "locomotion_profile": "dungeon_guard",
+          "can_crouch": true
+        }
+      ]
+    },
+    "observations": [
+      {
+        "observer": "west-raider-1",
+        "target": "hero",
+        "notice_attention": 0.08,
+        "vision": {
+          "range": 20,
+          "fov_degrees": 240,
+          "gain_per_second": 1.6,
+          "decay_per_second": 0.6
+        }
+      },
+      {
+        "observer": "west-raider-2",
+        "target": "hero",
+        "notice_attention": 0.08,
+        "vision": {
+          "range": 20,
+          "fov_degrees": 240,
+          "gain_per_second": 1.6,
+          "decay_per_second": 0.6
+        }
+      },
+      {
+        "observer": "west-raider-3",
+        "target": "hero",
+        "notice_attention": 0.08,
+        "vision": {
+          "range": 20,
+          "fov_degrees": 240,
+          "gain_per_second": 1.6,
+          "decay_per_second": 0.6
+        }
+      },
+      {
+        "observer": "east-raider-1",
+        "target": "hero",
+        "notice_attention": 0.08,
+        "vision": {
+          "range": 20,
+          "fov_degrees": 240,
+          "gain_per_second": 1.6,
+          "decay_per_second": 0.6
+        }
+      },
+      {
+        "observer": "east-raider-2",
+        "target": "hero",
+        "notice_attention": 0.08,
+        "vision": {
+          "range": 20,
+          "fov_degrees": 240,
+          "gain_per_second": 1.6,
+          "decay_per_second": 0.6
+        }
+      },
+      {
+        "observer": "east-raider-3",
+        "target": "hero",
+        "notice_attention": 0.08,
+        "vision": {
+          "range": 20,
+          "fov_degrees": 240,
+          "gain_per_second": 1.6,
+          "decay_per_second": 0.6
+        }
+      }
+    ],
+    "debug_routes": false,
+    "battle": {
+      "members": [
+        {
+          "item": "west-raider-1",
+          "role": "melee"
+        },
+        {
+          "item": "west-raider-2",
+          "role": "melee"
+        },
+        {
+          "item": "west-raider-3",
+          "role": "melee"
+        },
+        {
+          "item": "east-raider-1",
+          "role": "melee"
+        },
+        {
+          "item": "east-raider-2",
+          "role": "melee"
+        },
+        {
+          "item": "east-raider-3",
+          "role": "melee"
+        }
+      ],
+      "preparation_seconds": 1.2,
+      "memory_seconds": 12,
+      "decision_seconds": 0.75,
+      "report_seconds": 0.6,
+      "combat": {
+        "speed": 1.8,
+        "reset_player_health": true
+      },
+      "melee_distance": 0.8
+    }
+  }
+}

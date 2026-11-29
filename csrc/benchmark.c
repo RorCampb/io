@@ -9,7 +9,9 @@
 
 typedef struct Sample {
     double update, prepare, submit, frame, gpu;
-    size_t visible, candidates, joints, bytes;
+    size_t visible, candidates, joints, bytes, active_simulations;
+    size_t instance_bytes, joint_bytes, grid_bytes;
+    uint64_t model_draw_calls, submitted_triangles;
 } Sample;
 
 static double now_ms(void) {
@@ -40,7 +42,8 @@ static void summary(FILE *file,const char *name,double *values,unsigned int coun
 }
 
 static uint64_t growths(const Renderer *r) {
-    return r->instances.growths+r->grid.growths+r->joints.growths;
+    return r->instances.growths+r->grid.growths+r->joints.growths+
+           r->ledger.records_gpu.growths+r->ledger.draw_gpu.growths;
 }
 
 // Preview runs a separate world; inspection after measurement holds the measured world.
@@ -148,7 +151,11 @@ int benchmark_run(SDL_Window *window,Renderer *r,IoApp *app,const BenchmarkOptio
         if(measuring)samples[index]=(Sample){
             .update=b-a,.prepare=c-b,.submit=d-c,.frame=e-a,
             .visible=frame.instance_count,.candidates=(size_t)frame.candidates,
+            .active_simulations=(size_t)frame.active_simulations,
             .joints=frame.joint_count,.bytes=r->last_upload_bytes,
+            .instance_bytes=r->last_instance_upload_bytes,.joint_bytes=r->last_joint_upload_bytes,
+            .grid_bytes=r->last_grid_upload_bytes,.model_draw_calls=r->last_model_draw_calls,
+            .submitted_triangles=r->last_submitted_triangles,
         };
     }
     // Results are collected after submission, so querying cannot serialize every frame.
@@ -174,7 +181,8 @@ int benchmark_run(SDL_Window *window,Renderer *r,IoApp *app,const BenchmarkOptio
     fprintf(file,",\n\"throughput_fps\":%.4f,\"wall_ms_including_gpu_drain\":%.4f,"
             "\"peak_process_rss_bytes\":%ld,\"dynamic_capacity_bytes\":%zu,\"measured_capacity_growths\":%" PRIu64 ",\n",
             count*1000./elapsed,elapsed,usage.ru_maxrss,
-            r->instances.capacity+r->grid.capacity+r->joints.capacity,growths(r)-initial_growths);
+            r->instances.capacity+r->grid.capacity+r->joints.capacity+
+            r->ledger.records_gpu.capacity+r->ledger.draw_gpu.capacity,growths(r)-initial_growths);
     fprintf(file,"\"timings_ms\":{");
     const char *names[]={"update","prepare","submit","frame","gpu"};
     for(int field=0;field<5;field++) {
@@ -189,8 +197,11 @@ int benchmark_run(SDL_Window *window,Renderer *r,IoApp *app,const BenchmarkOptio
     for(unsigned int i=0;i<count;i++) {
         Sample s=samples[i];
         fprintf(file,"%s{\"update_ms\":%.6f,\"prepare_ms\":%.6f,\"submit_ms\":%.6f,\"frame_ms\":%.6f,"
-                "\"gpu_ms\":%.6f,\"visible\":%zu,\"candidates\":%zu,\"joints\":%zu,\"upload_bytes\":%zu}",
-                i?",\n":"",s.update,s.prepare,s.submit,s.frame,s.gpu,s.visible,s.candidates,s.joints,s.bytes);
+                "\"gpu_ms\":%.6f,\"visible\":%zu,\"candidates\":%zu,\"active_simulations\":%zu,\"joints\":%zu,\"upload_bytes\":%zu,"
+                "\"instance_upload_bytes\":%zu,\"joint_upload_bytes\":%zu,\"grid_upload_bytes\":%zu,"
+                "\"model_draw_calls\":%" PRIu64 ",\"submitted_triangles\":%" PRIu64 "}",
+                i?",\n":"",s.update,s.prepare,s.submit,s.frame,s.gpu,s.visible,s.candidates,s.active_simulations,s.joints,s.bytes,
+                s.instance_bytes,s.joint_bytes,s.grid_bytes,s.model_draw_calls,s.submitted_triangles);
     }
     fprintf(file,"\n]}\n");
     bool wrote=ferror(file)==0;

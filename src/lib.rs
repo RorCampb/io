@@ -535,6 +535,10 @@ pub struct IoFrame {
     pub joint_matrices: *const f32,
     pub joint_count: usize,
     pub guide_ends: [usize; 3],
+    pub texture_demand: *const u32,
+    pub texture_demand_count: usize,
+    pub ledger_source: u64,
+    pub proposals: *const projection::RenderProposal,
 }
 impl Default for IoFrame {
     fn default() -> Self {
@@ -553,6 +557,10 @@ impl Default for IoFrame {
             joint_matrices: ptr::null(),
             joint_count: 0,
             guide_ends: [0; 3],
+            texture_demand: ptr::null(),
+            texture_demand_count: 0,
+            ledger_source: 0,
+            proposals: ptr::null(),
         }
     }
 }
@@ -563,6 +571,8 @@ pub struct IoModel {
     pub indices: *const u32,
     pub index_count: usize,
     pub topology: u32,
+    pub parts: *const io_assets::MaterialPart,
+    pub part_count: usize,
 }
 impl Default for IoModel {
     fn default() -> Self {
@@ -572,6 +582,8 @@ impl Default for IoModel {
             indices: ptr::null(),
             index_count: 0,
             topology: 0,
+            parts: ptr::null(),
+            part_count: 0,
         }
     }
 }
@@ -764,6 +776,9 @@ pub unsafe extern "C" fn io_app_frame(
     let render_distance = view.render_radius();
     let world_items = app.state.world().items().len() as u64;
     let active_simulations = app.state.active_count() as u64;
+    let demand = app.state.texture_demand();
+    let texture_demand = demand.as_ptr();
+    let texture_demand_count = demand.len();
     let Some(frame) = app.state.frame(camera) else {
         return false;
     };
@@ -782,6 +797,10 @@ pub unsafe extern "C" fn io_app_frame(
         joint_matrices: frame.joint_matrices.as_ptr().cast(),
         joint_count: frame.joint_matrices.len(),
         guide_ends: frame.guide_ends,
+        texture_demand,
+        texture_demand_count,
+        ledger_source: frame.ledger_source,
+        proposals: frame.proposals.as_ptr(),
     };
     true
 }
@@ -793,19 +812,40 @@ pub unsafe extern "C" fn io_model_get(id: u32, out: *mut IoModel) -> bool {
         return false;
     };
     *out = IoModel::default();
-    let Some(mesh) = model::ModelLibrary::global()
-        .ok()
-        .and_then(|library| library.mesh(id))
-    else {
-        return false;
-    };
+    let Ok(library) = model::ModelLibrary::global() else { return false };
+    let Some(mesh) = library.mesh(id) else { return false };
+    let Some(parts) = id.checked_sub(1).and_then(|i| library.model_parts.get(i as usize)) else { return false };
     *out = IoModel {
         vertices: mesh.vertices().as_ptr(),
         vertex_count: mesh.vertices().len(),
         indices: mesh.indices().as_ptr(),
         index_count: mesh.indices().len(),
         topology: 4,
+        parts: parts.as_ptr(),
+        part_count: parts.len(),
     };
+    true
+}
+#[repr(C)]
+pub struct IoTexture {
+    pub rgba: *const u8,
+    pub byte_count: usize,
+    pub width: u32, pub height: u32,
+    pub wrap_s: u32, pub wrap_t: u32,
+    pub min_filter: u32, pub mag_filter: u32, pub srgb: u32,
+}
+/// # Safety
+/// out must be null or writable; returned pixels are borrowed for the process lifetime.
+#[no_mangle]
+pub unsafe extern "C" fn io_texture_get(id: u32, out: *mut IoTexture) -> bool {
+    let Some(out) = (unsafe { out.as_mut() }) else { return false };
+    *out = IoTexture { rgba: ptr::null(), byte_count: 0, width: 0, height: 0,
+        wrap_s: 0, wrap_t: 0, min_filter: 0, mag_filter: 0, srgb: 0 };
+    let Some(texture) = id.checked_sub(1).and_then(|i| model::ModelLibrary::global().ok()?.textures.get(i as usize)) else { return false };
+    let image = &texture.image;
+    *out = IoTexture { rgba: image.rgba.as_ptr(), byte_count: image.rgba.len(),
+        width: image.width, height: image.height, wrap_s: image.wrap_s, wrap_t: image.wrap_t,
+        min_filter: image.min_filter, mag_filter: image.mag_filter, srgb: u32::from(texture.srgb) };
     true
 }
 /// # Safety
