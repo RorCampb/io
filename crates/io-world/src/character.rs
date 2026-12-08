@@ -60,7 +60,7 @@ pub fn character_colliders_clear(
     let half = Vec3::new(shape.radius, shape.radius, shape.height * 0.5);
     let center = start + delta.scaled(0.5) + Vec3::new(0., 0., half.z);
     !world
-        .query(center, length * 0.5 + half.dot(half).sqrt() + 0.01)
+        .query_physical(center, length * 0.5 + half.dot(half).sqrt() + 0.01)
         .into_iter()
         .any(|i| {
             let item = &world.items()[i];
@@ -104,7 +104,7 @@ pub fn character_path_clear_of_actors(
     if !center.finite() || !radius.is_finite() {
         return false;
     }
-    !world.query(center, radius).into_iter().any(|i| {
+    !world.query_physical(center, radius).into_iter().any(|i| {
         let item = &world.items()[i];
         item.character_body.is_some()
             && Some(item.id) != excluded
@@ -191,7 +191,13 @@ pub fn sweep_character(
             if offset.dot(offset) == 0. {
                 continue;
             }
-            if character_segment_clear(world, Some(id), p, p + offset, shape) {
+            // A swept contact and the rounded final body center can disagree by
+            // an ulp. Never commit an endpoint that starts the next sweep stuck.
+            let clear = |end| {
+                character_segment_clear(world, Some(id), p, end, shape)
+                    && fits(world, Some(id), end, shape)
+            };
+            if clear(p + offset) {
                 p = p + offset;
                 continue;
             }
@@ -199,7 +205,7 @@ pub fn sweep_character(
             let (mut lo, mut hi) = (0., 1.);
             for _ in 0..14 {
                 let mid = (lo + hi) * 0.5;
-                if character_segment_clear(world, Some(id), p, p + offset.scaled(mid), shape) {
+                if clear(p + offset.scaled(mid)) {
                     lo = mid;
                 } else {
                     hi = mid;

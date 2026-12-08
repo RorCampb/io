@@ -88,6 +88,11 @@ impl From<ActorBinding> for io_traversal::ActorBinding<SurfaceExecutor> {
     }
 }
 impl SurfaceExecutor {
+    /// Supply a look direction independently of the route, e.g. while standing.
+    pub fn face(&mut self, direction: Option<Vec3>) -> Result<(), Error> {
+        self.motor.face(direction)
+    }
+
     pub fn local_trajectory(&self) -> &[Vec3] {
         self.trajectory.points()
     }

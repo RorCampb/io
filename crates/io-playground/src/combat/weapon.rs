@@ -2,21 +2,71 @@
 use crate::combat_camera::CombatAim;
 use glam::{Mat4, Quat, Vec2, Vec3 as V};
 use io_types::{
-    pose::{PoseBuffer, PoseError, Skeleton},
+    pose::{LocalPose, PoseBuffer, PoseError},
     Rotation, Vec3,
 };
-use io_world::{Transform, WorldView};
+use io_world::{AnimationInput, Transform, WorldView};
 use serde::Deserialize;
 
-// X Bot's hand bone starts at the wrist; its fingers begin about 9 cm
-// along hand-local +Z. Put the handle in the middle of the palm.
-pub(super) const PALM_OFFSET: V = V::new(0., 0., 0.05);
+#[derive(Clone, Copy, Debug)]
+pub struct WeaponClips {
+    pub idle: usize,
+    pub left: usize,
+    pub right: usize,
+}
+impl WeaponClips {
+    pub(super) fn swing(self, horizontal: f32) -> usize {
+        if horizontal < 0. {
+            self.left
+        } else {
+            self.right
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct WeaponBinding {
+    pub elbow: usize,
+    /// Rigid transform from the weapon's origin into the hand frame.
+    pub grip: LocalPose,
+    pub mesh_axis: Vec3,
+    pub length: f32,
+    /// Preferred elbow direction in model space.
+    pub elbow_pole: Vec3,
+    pub clips: Option<WeaponClips>,
+}
+impl WeaponBinding {
+    pub(super) fn validate(self, clip_count: usize) -> Result<(), String> {
+        self.grip.validate().map_err(|e| e.to_string())?;
+        if !VALID_LENGTH.contains(&self.length) {
+            return Err("invalid weapon blade length".into());
+        }
+        if self.grip.scale != LocalPose::default().scale
+            || [self.mesh_axis, self.elbow_pole].iter().any(|&v| {
+                !v.finite() || (v.dot(v) - 1.).abs() > 1e-4
+            })
+        {
+            return Err("weapon needs a rigid grip and unit directions".into());
+        }
+        if let Some(c) = self.clips {
+            if [c.idle, c.left, c.right].iter().any(|&i| i >= clip_count) {
+                return Err("invalid weapon clip binding".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+const VALID_LENGTH: std::ops::RangeInclusive<f32> = 0.1..=2.;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WeaponSettings {
     pub item: String,
-    pub length: f32,
+    /// Optional scene override for the length supplied by the mesh.
+    pub length: Option<f32>,
+    pub animated: bool,
+    /// Optional scene overrides resolved by the host.
     pub idle_clip: Option<String>,
     pub left_clip: Option<String>,
     pub right_clip: Option<String>,
@@ -30,7 +80,8 @@ impl Default for WeaponSettings {
     fn default() -> Self {
         Self {
             item: String::new(),
-            length: 0.9,
+            length: None,
+            animated: false,
             idle_clip: None,
             left_clip: None,
             right_clip: None,
@@ -48,6 +99,7 @@ impl WeaponSettings {
         let clip_count = clips.iter().filter(|c| c.is_some()).count();
         if self.item.is_empty()
             || self.item.len() > 64
+            || self.length.is_some_and(|length| !VALID_LENGTH.contains(&length))
             || !(clip_count == 0 || clip_count == 3)
             || clips
                 .iter()
@@ -55,7 +107,6 @@ impl WeaponSettings {
                 .any(|c| c.is_empty() || c.len() > 128)
             || [
                 (self.swing_speed, 0.1, 4.),
-                (self.length, 0.1, 2.),
                 (self.max_speed, 0.1, 24.),
                 (self.max_acceleration, 0.1, 400.),
                 (self.stiffness, 0.1, 1200.),
@@ -235,8 +286,7 @@ impl Motion {
         aim: Vec2,
         dt: f32,
         settings: &WeaponSettings,
-        world: &dyn WorldView,
-        actor: u64,
+        sweep: BladeSweep<'_>,
         reference: Option<(Vec2, Vec2)>,
         segment: &impl Fn(Vec2, Vec2) -> [Vec3; 2],
     ) -> Result<(), PoseError> {
@@ -246,13 +296,11 @@ impl Motion {
         self.advance(aim, dt, settings, reference);
         let next_hand = self.hand.angles;
         let next_blade = self.blade.angles;
-        if let Some(contact) = obstruction(world, actor, from, segment(next_hand, next_blade))? {
+        if let Some(contact) = sweep.contact(from, segment(next_hand, next_blade))? {
             let (mut lo, mut hi) = (0., 1.);
             for _ in 0..10 {
                 let mid = (lo + hi) * 0.5;
-                if obstructed(
-                    world,
-                    actor,
+                if sweep.obstructed(
                     from,
                     segment(hand.lerp(next_hand, mid), blade.lerp(next_blade, mid)),
                 )? {
@@ -288,39 +336,65 @@ fn world_point(transform: &Transform, p: V) -> Vec3 {
         ))
 }
 
-// Sweep stations along the entire blade, not just its tip. Padding overlaps
-// between stations; 240 Hz motion steps bound the curved-path approximation.
-fn obstructed(
-    world: &dyn WorldView,
+#[derive(Clone, Copy)]
+struct BladeSweep<'w> {
+    world: &'w dyn WorldView,
     actor: u64,
-    from: [Vec3; 2],
-    to: [Vec3; 2],
-) -> Result<bool, PoseError> {
-    Ok(obstruction(world, actor, from, to)?.is_some())
 }
-fn obstruction(
-    world: &dyn WorldView,
-    actor: u64,
-    from: [Vec3; 2],
-    to: [Vec3; 2],
-) -> Result<Option<(io_world::CastContact, Vec3)>, PoseError> {
-    let length = (to[1] - to[0]).dot(to[1] - to[0]).sqrt();
-    let stations = (length / 0.04).ceil().max(1.) as usize;
-    for i in 0..=stations {
-        let u = i as f32 / stations as f32;
-        let a = from[0] + (from[1] - from[0]).scaled(u);
-        let b = to[0] + (to[1] - to[0]).scaled(u);
-        if let Some(hit) = io_world::cast_padded_segment(world, actor, a, b, 0.035)
-            .map_err(PoseError::Sampling)? {
-            return Ok(Some((hit, b - a)));
-        }
+impl BladeSweep<'_> {
+    fn obstructed(self, from: [Vec3; 2], to: [Vec3; 2]) -> Result<bool, PoseError> {
+        Ok(self.contact(from, to)?.is_some())
     }
-    Ok(io_world::cast_padded_segment(world, actor, to[0], to[1], 0.035)
-        .map_err(PoseError::Sampling)?
-        .map(|hit| (hit, to[1] - from[1])))
+
+    // Sweep the entire blade. Padding overlaps between stations and 240 Hz
+    // motion steps bound the curved-path approximation.
+    fn contact(
+        self,
+        from: [Vec3; 2],
+        to: [Vec3; 2],
+    ) -> Result<Option<(io_world::CastContact, Vec3)>, PoseError> {
+        let Self { world, actor } = self;
+        let length = (to[1] - to[0]).dot(to[1] - to[0]).sqrt();
+        let stations = (length / 0.04).ceil().max(1.) as usize;
+        for i in 0..=stations {
+            let u = i as f32 / stations as f32;
+            let a = from[0] + (from[1] - from[0]).scaled(u);
+            let b = to[0] + (to[1] - to[0]).scaled(u);
+            if let Some(hit) = io_world::cast_padded_segment(world, actor, a, b, 0.035)
+                .map_err(PoseError::Sampling)? {
+                return Ok(Some((hit, b - a)));
+            }
+        }
+        Ok(io_world::cast_padded_segment(world, actor, to[0], to[1], 0.035)
+            .map_err(PoseError::Sampling)?
+            .map(|hit| (hit, to[1] - from[1])))
+    }
+}
+
+/// Rigid hand-local geometry shared by the pose solver, sweep and trace.
+#[derive(Clone, Copy)]
+struct Blade {
+    offset: V,
+    axis: V,
+    length: f32,
+}
+impl Blade {
+    fn segment(self, transform: &Transform, hand: V, rotation: Quat) -> [Vec3; 2] {
+        let grip = hand + rotation * self.offset;
+        [
+            world_point(transform, grip),
+            world_point(transform, grip + rotation * self.axis * self.length),
+        ]
+    }
+    fn aligned(self, reference: Quat, angles: Vec2) -> Quat {
+        Quat::from_rotation_arc((reference * self.axis).normalize(), direction(angles)) * reference
+    }
 }
 
 pub(super) struct WeaponPose {
+    blade: Blade,
+    pole: V,
+    animated: bool,
     settings: WeaponSettings,
     upper: usize,
     lower: usize,
@@ -334,33 +408,32 @@ pub(super) struct WeaponPose {
 impl WeaponPose {
     pub fn new(
         settings: WeaponSettings,
-        skeleton: &Skeleton,
-        upper: &str,
-        hand: &str,
-    ) -> Result<Self, String> {
-        settings.validate()?;
-        let upper = skeleton.node(upper).ok_or("weapon upper arm missing")?;
-        let hand = skeleton.node(hand).ok_or("weapon hand missing")?;
-        let lower = skeleton.nodes()[hand]
-            .parent
-            .ok_or("weapon elbow missing")?;
-        if skeleton.nodes()[lower].parent != Some(upper) {
-            return Err("weapon needs an upper-arm/elbow/hand chain".into());
-        }
-        Ok(Self {
+        upper: usize,
+        hand: usize,
+        binding: WeaponBinding,
+    ) -> Self {
+        let vector = |v: Vec3| V::new(v.x, v.y, v.z);
+        Self {
+            blade: Blade {
+                offset: vector(binding.grip.translation),
+                axis: vector(binding.grip.rotation.rotate(binding.mesh_axis)).normalize(),
+                length: binding.length,
+            },
+            pole: vector(binding.elbow_pole),
+            animated: binding.clips.is_some(),
             settings,
             upper,
-            lower,
+            lower: binding.elbow,
             hand,
             motion: Motion::default(),
             previous_segment: None,
             time: None,
             authored_clear: false,
             globals: Vec::new(),
-        })
+        }
     }
-    pub fn is_animated(&self) -> bool {
-        self.settings.idle_clip.is_some()
+    pub(super) fn segment(&self, transform: &Transform, hand: &[f32; 16]) -> [Vec3; 2] {
+        self.blade.segment(transform, position(hand), global_rotation(hand))
     }
     pub fn contact_count(&self) -> u64 {
         self.motion.contacts
@@ -370,16 +443,18 @@ impl WeaponPose {
     }
     pub fn pose(
         &mut self,
-        output: &mut PoseBuffer,
-        time: f64,
-        seconds: f32,
+        input: &mut AnimationInput<'_, '_>,
         aim: Option<CombatAim>,
         held: bool,
         attack: Option<AttackIntent>,
         thrust: f32,
-        world: &dyn WorldView,
-        actor: u64,
     ) -> Result<Vec3, PoseError> {
+        let output = &mut *input.output;
+        let time = input.time;
+        let sweep = BladeSweep {
+            world: input.world,
+            actor: input.item,
+        };
         let intent = aim.map_or(glam::Vec2::ZERO, |a| glam::Vec2::new(a.twist, a.pitch));
         let skeleton = output.skeleton().clone();
         skeleton.resolve(output.finish(time)?, &mut self.globals)?;
@@ -391,11 +466,17 @@ impl WeaponPose {
         if a < 1e-5 || b < 1e-5 {
             return Err(PoseError::InvalidSkeleton);
         }
-        let animated = self.settings.idle_clip.is_some();
-        let reference_rotation = global_rotation(&self.globals[self.hand]);
+        let animated = self.animated;
+        let geometry = self.blade;
+        let reference_rotation = if animated {
+            global_rotation(&self.globals[self.hand])
+        } else {
+            Quat::IDENTITY
+        };
+        let blade_rotation = |angles| geometry.aligned(reference_rotation, angles);
         let reference = if animated {
             let hand_angles = angles_for((hand - shoulder).normalize_or_zero());
-            let blade_angles = angles_for(reference_rotation * V::X);
+            let blade_angles = angles_for(reference_rotation * geometry.axis);
             let blend_angle = |from: f32, to: f32| from + ((to - from + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI) * thrust;
             Some((
@@ -413,7 +494,7 @@ impl WeaponPose {
         .max((a - b).abs() + 1e-4)
         .min(a + b - 1e-4);
         distance += (a + b - 1e-4 - distance) * thrust;
-        let transform = &world.item(actor).ok_or(PoseError::UnknownItem)?.transform;
+        let transform = &input.world.item(input.item).ok_or(PoseError::UnknownItem)?.transform;
         let to_local = |point: Vec3| {
             let p = transform.rotation.inverse_rotate(point - transform.anchor);
             V::new(
@@ -422,19 +503,8 @@ impl WeaponPose {
                 p.z / transform.size.z,
             )
         };
-        let grip_offset = |blade: Vec2| {
-            if animated {
-                let correction = Quat::from_rotation_arc(
-                    (reference_rotation * V::X).normalize(), direction(blade));
-                correction * reference_rotation * PALM_OFFSET
-            } else { V::ZERO }
-        };
         let make_segment = |hand: Vec2, blade: Vec2, reach: f32| {
-            let grip = shoulder + direction(hand) * reach + grip_offset(blade);
-            [
-                world_point(transform, grip),
-                world_point(transform, grip + direction(blade) * self.settings.length),
-            ]
+            geometry.segment(transform, shoulder + direction(hand) * reach, blade_rotation(blade))
         };
         // Follow the authored pose exactly until the blade meets scenery.
         if let Some((hand_angles, blade_angles)) = reference.filter(|_| thrust <= 0.) {
@@ -443,9 +513,9 @@ impl WeaponPose {
                 return Ok(Vec3::new(intended.x, intended.y, intended.z));
             }
             if self.time.is_none_or(|last| time > last) && (!self.motion.blocked || !held) {
-                let authored = make_segment(hand_angles, blade_angles, distance);
+                let authored = geometry.segment(transform, hand, reference_rotation);
                 let from = self.previous_segment.unwrap_or(authored);
-                if !obstructed(world, actor, from, authored)? {
+                if !sweep.obstructed(from, authored)? {
                     self.motion.input(held, attack, intent);
                     self.motion.hand = Tracking {
                         angles: hand_angles,
@@ -471,10 +541,10 @@ impl WeaponPose {
             if let Some(previous) = self.previous_segment {
                 let proposed =
                     make_segment(self.motion.hand.angles, self.motion.blade.angles, distance);
-                if let Some(contact) = obstruction(world, actor, previous, proposed)? {
+                if let Some(contact) = sweep.contact(previous, proposed)? {
                     let grip = to_local(previous[0]);
                     let tip = to_local(previous[1]);
-                    let offset = grip - shoulder - grip_offset(self.motion.blade.angles);
+                    let offset = grip - shoulder - blade_rotation(self.motion.blade.angles) * geometry.offset;
                     if offset.length_squared() > 1e-8 && (tip - grip).length_squared() > 1e-8 {
                         distance = offset.length().clamp((a - b).abs() + 1e-4, a + b - 1e-4);
                         self.motion.hand.angles = angles_for(offset.normalize());
@@ -488,7 +558,7 @@ impl WeaponPose {
         let segment = |hand, blade| make_segment(hand, blade, distance);
         if self.time.is_none_or(|last| time > last) {
             self.motion.input(held, attack, intent);
-            let seconds = seconds.clamp(0., 0.1);
+            let seconds = input.seconds.clamp(0., 0.1);
             let steps = (seconds / (1. / 240.)).ceil().max(1.) as usize;
             let dt = seconds / steps as f32;
             for _ in 0..steps {
@@ -496,8 +566,7 @@ impl WeaponPose {
                     intent,
                     dt,
                     &self.settings,
-                    world,
-                    actor,
+                    sweep,
                     reference,
                     &segment,
                 )?;
@@ -510,8 +579,7 @@ impl WeaponPose {
         let target = shoulder + dir * distance;
         let along = (a * a - b * b + distance * distance) / (2. * distance);
         let height = (a * a - along * along).max(0.).sqrt();
-        // A stable downward elbow pole prevents flips as aim crosses the centerline.
-        let pole = (-V::Z - dir * (-V::Z).dot(dir)).normalize_or_zero();
+        let pole = (self.pole - dir * self.pole.dot(dir)).normalize_or_zero();
         let desired_elbow = shoulder + dir * along + pole * height;
         rotate_towards(
             output,
@@ -532,16 +600,7 @@ impl WeaponPose {
         )?;
         skeleton.resolve(output.finish(time)?, &mut self.globals)?;
         let parent = global_rotation(&self.globals[self.lower]);
-        // Placeholder mesh extends along hand-local +Y; the wrist keeps its grip rigid.
-        let rotation = if animated {
-            let correction = Quat::from_rotation_arc(
-                (reference_rotation * V::X).normalize(),
-                direction(self.motion.blade.angles),
-            );
-            parent.inverse() * correction * reference_rotation
-        } else {
-            parent.inverse() * Quat::from_rotation_arc(V::Y, direction(self.motion.blade.angles))
-        };
+        let rotation = parent.inverse() * blade_rotation(self.motion.blade.angles);
         output.locals_mut()[self.hand].rotation =
             Rotation::from_xyzw(rotation.to_array()).map_err(|_| PoseError::InvalidTransform)?;
         let intended = shoulder + direction(intent) * distance;
@@ -590,6 +649,37 @@ fn rotate_towards(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn solver_aligns_the_bound_blade_and_keeps_the_grip_offset() {
+        let pose = WeaponPose::new(
+            profile(),
+            0,
+            2,
+            WeaponBinding {
+                elbow: 1,
+                grip: LocalPose {
+                    translation: Vec3::new(0.04, -0.06, 0.01),
+                    rotation: Rotation::from_xyzw([0.5, 0.5, 0.5, 0.5]).unwrap(),
+                    ..Default::default()
+                },
+                mesh_axis: Vec3::new(0.6, 0., 0.8),
+                length: 0.7,
+                elbow_pole: Vec3::new(0., -1., 0.),
+                clips: None,
+            },
+        );
+        let angles = Vec2::new(0.3, -0.4);
+        for reference in [Quat::IDENTITY, Quat::from_rotation_z(0.7)] {
+            let rotation = pose.blade.aligned(reference, angles);
+            let [grip, tip] = pose.blade.segment(&Transform::default(), V::ZERO, rotation);
+            let expected = rotation * V::new(0.04, -0.06, 0.01);
+            let vector = |v: Vec3| V::new(v.x, v.y, v.z);
+            assert!(vector(grip).abs_diff_eq(expected, 1e-5));
+            assert!(vector(tip - grip).abs_diff_eq(direction(angles) * 0.7, 1e-5));
+        }
+    }
+
     fn profile() -> WeaponSettings {
         WeaponSettings {
             item: "sword".into(),
@@ -694,9 +784,10 @@ mod tests {
         );
         let from = [Vec3::new(-0.3, 0., 1.), Vec3::new(-0.3, 1., 1.)];
         let to = [Vec3::new(0.3, 0., 1.), Vec3::new(0.3, 1., 1.)];
-        assert!(!obstructed(&world, 1, from, from).unwrap());
-        assert!(!obstructed(&world, 1, to, to).unwrap());
-        assert!(obstructed(&world, 1, from, to).unwrap());
+        let sweep = BladeSweep { world: &world, actor: 1 };
+        assert!(!sweep.obstructed(from, from).unwrap());
+        assert!(!sweep.obstructed(to, to).unwrap());
+        assert!(sweep.obstructed(from, to).unwrap());
     }
     #[test]
     fn contact_interrupts_swing_without_pushing_through() {
@@ -721,17 +812,18 @@ mod tests {
                 Vec3::new(tip.x, tip.y, tip.z)
             }]
         };
+        let sweep = BladeSweep { world: &world, actor: 1 };
         for hz in [30, 60, 144] {
             let mut m = Motion::default();
             m.input(true, Some(intent(1., 0.7, false)), Vec2::ZERO);
             let steps = (240_f32 / hz as f32).ceil() as usize;
             let dt = 1. / (hz * steps) as f32;
             for _ in 0..hz * steps {
-                m.advance_constrained(Vec2::ZERO, dt, &profile(), &world, 1, None, &segment)
+                m.advance_constrained(Vec2::ZERO, dt, &profile(), sweep, None, &segment)
                     .unwrap();
                 let blade = segment(m.hand.angles, m.blade.angles);
                 assert!(
-                    !obstructed(&world, 1, blade, blade).unwrap(),
+                    !sweep.obstructed(blade, blade).unwrap(),
                     "penetration at {hz} Hz"
                 );
             }

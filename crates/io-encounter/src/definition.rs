@@ -127,11 +127,11 @@ impl GameDefinition {
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
         }
-        if self.version != 1
-            || !self.movement_seconds.is_finite()
-            || !(0.1..=60.).contains(&self.movement_seconds)
-        {
-            return Err("game requires version 1 and movement_seconds within 0.1..60".into());
+        if self.version != 1 || !io_game::ROUND_MOVEMENT_SECONDS.contains(&self.movement_seconds) {
+            return Err(format!(
+                "game requires version 1 and movement_seconds within {:?}",
+                io_game::ROUND_MOVEMENT_SECONDS
+            ));
         }
         if self.combatants.is_empty()
             || self.combatants.len() > 256

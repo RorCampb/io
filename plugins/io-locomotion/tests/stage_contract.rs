@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_types, reason = "the test harness hosts the plugin")]
 //! A developer's actions/properties adapt into the supplied stages, without engine edits.
 use io_game::stage::Stage;
 use io_locomotion::pipeline::{ActorClearanceStage, SupportStage, WalkError, WalkRequest};

@@ -69,6 +69,7 @@ impl View {
     }
 }
 pub struct App {
+    palm_light: Option<crate::palm_light::PalmLight>,
     combat_camera: io_playground::combat_camera::CombatCamera,
     last_combat_aim: Option<Option<io_playground::combat_camera::CombatAim>>,
     last_weapon_held: bool,
@@ -190,6 +191,10 @@ impl App {
         }
         let game = crate::demo::game(library, &world)?;
         let mut app = Self::with_world(world, camera, follow, library);
+        if config.palm_light {
+            let traversal = game.traversal().ok_or("missing caster")?;
+            app.palm_light = Some(crate::palm_light::PalmLight::bind(traversal, app.world(), library)?);
+        }
         app.game = game;
         app.combat_camera.enabled = app.game.traversal().and_then(|t| t.combat()).is_some_and(|c| c.has_weapon());
         app.reaction_demo = reaction_demo;
@@ -214,6 +219,7 @@ impl App {
             view.follow_offset = view.camera.target() - world.items()[id].transform.anchor;
         }
         Self {
+            palm_light: None,
             reaction_demo: None,
             combat_camera: Default::default(),
             last_combat_aim: None,
@@ -528,7 +534,7 @@ impl App {
         Ok(())
     }
     pub fn game(&self) -> &crate::game::Game {
-        self.worker().map_or(&self.game, |w| &w.current.game)
+        self.worker().map_or(&self.game, |w| w.current.game())
     }
     pub fn combat_aim_active(&self) -> bool {
         self.combat_camera.enabled
@@ -588,10 +594,21 @@ impl App {
             return false;
         }
         if kind == 13 {
+            if let Some(spell) = &mut self.palm_light {
+                spell.enabled = !spell.enabled;
+                return true;
+            }
             return self.update_active_view(|view, _| view.camera.toggle_room_anchor());
         }
         if self.game().traversal().is_some() {
             let weapon = self.game().traversal().and_then(|t| t.combat()).is_some_and(|c| c.has_weapon());
+            if kind == 5 && self.game().traversal().and_then(|t| t.village_life()).is_some() {
+                let command = io_playground::Input::AdvanceVillagePhase;
+                return match &mut self.world {
+                    Simulation::Inline(world) => self.game.playground_command(world, command).is_ok(),
+                    Simulation::Threaded(worker) => worker.submit_playground(command).is_ok(),
+                };
+            }
             if kind == 17 { return true; }
             if kind == 16 {
                 if slot > 1 { return false; }
@@ -928,6 +945,44 @@ impl App {
         use io_encounter::{AbilityEffect, CombatEvent, Phase};
         let game = self.game();
         if let Some(t) = game.traversal() {
+            if let Some(village) = t.village_life() {
+                let counts = village.counts();
+                let (mut idle, mut working, mut walking, mut chatting, mut present) = (0, 0, 0, 0, 0);
+                let mut preacher = None;
+                for r in village.residents() {
+                    idle += usize::from(r.idle);
+                    working += usize::from(r.working);
+                    walking += usize::from(r.walking);
+                    chatting += usize::from(r.partner.is_some());
+                    if village.phase().service() {
+                        if r.job == io_playground::life::Job::Priestess {
+                            preacher = self.world().item(r.actor);
+                        } else if !r.walking && !r.in_combat {
+                            present += 1;
+                        }
+                    }
+                }
+                let minutes = village.minutes();
+                let mut lines = vec![
+                    format!("VILLAGE LIFE   DAY {}   {:02}:{:02}   {:?}", village.day(), minutes/60, minutes%60, village.phase()).to_uppercase(),
+                    format!("{working} AT WORK   {walking} WALKING   {chatting} TALKING   {idle} IDLE"),
+                    format!("{} GOODS MADE   {} HANDED OVER   {} TIPS", counts.produced, counts.exchanges, counts.tips),
+                    "WASD MOVE   DRAG ORBIT   T NEXT PHASE".into(),
+                ];
+                if village.phase().service() {
+                    lines.push(format!("MARKET CHAPEL   {present} GATHERED"));
+                    // A crowd can occlude the overhead caption while still in earshot.
+                    if let (Some(line), Some(priestess), Some(player)) =
+                        (village.sermon_line(), preacher, self.world().item(t.player()))
+                    {
+                        let d = player.transform.anchor - priestess.transform.anchor;
+                        if d.dot(d) <= 22. * 22. {
+                            lines.push(format!("PRIESTESS   {line}"));
+                        }
+                    }
+                }
+                return lines;
+            }
             if let Some(stats) = t.dodge_stats() {
                 let mut lines = vec![
                     "DODGE LAB - IDLE / NOTICE / REACT / IMPACT".into(),
@@ -962,6 +1017,19 @@ impl App {
             }
             let squad = t.battle_diagnostics();
             if t.combat().is_some_and(|c| c.has_weapon()) {
+                if let Some(spell) = &self.palm_light {
+                    let mut lines = vec![
+                        format!("BURIED HALL   /   TAB  LIGHT SPELL [{}]", if spell.enabled { "ON" } else { "OFF" }),
+                        "WASD MOVE - SPACE JUMP - HOLD SHIFT CROUCH".into(),
+                    ];
+                    if self.pointer_aim_active() {
+                        lines.push("HOLD LEFT TO SWING - DOUBLE CLICK TO THRUST".into());
+                        lines.push("RIGHT TURN / FOLLOW-UP - C FREE ORBIT - T BLADE TRACE".into());
+                    } else {
+                        lines.push("RIGHT DRAG ORBIT - WHEEL ZOOM - C SWORD CONTROLS".into());
+                    }
+                    return lines;
+                }
                 return vec!["SWORD HANDLING LAB".into(), "LEFT: SWING - DOUBLE LEFT: THRUST - RIGHT: COMBO / TURN".into(),
                     "RELEASE TO INTERRUPT / GUARD - WASD MOVE - PINCH ZOOM".into(), "A / D: SWING SIDE - RETICLE: SPEED".into()];
             }
@@ -1070,7 +1138,11 @@ impl App {
                 return lines;
             }
             let mut lines = vec![
-                "DUNGEON ENTRY - TRAVERSAL".into(),
+                if let Some(spell) = &self.palm_light {
+                    format!("BURIED HALL   /   TAB  LIGHT SPELL [{}]", if spell.enabled { "ON" } else { "OFF" })
+                } else {
+                    "DUNGEON ENTRY - TRAVERSAL".into()
+                },
                 "WASD MOVE - SPACE JUMP - HOLD SHIFT CROUCH".into(),
                 "TWO FINGERS OR RIGHT DRAG ORBIT - PINCH ZOOM".into(),
                 if self.library.config.camera.orbit.is_some() {
@@ -1453,10 +1525,7 @@ impl App {
                 if let Some(index) = view.follow {
                     active.insert(index);
                 }
-                for id in self
-                    .world
-                    .query(view.camera.target(), view.camera.render_distance())
-                {
+                for id in world.simulation_candidates() {
                     let item = &self.world.items()[id];
                     if (item.needs_simulation() || world.pose(item.id).is_some())
                         && item
@@ -1550,10 +1619,9 @@ impl App {
         }
         match &mut self.world {
             Simulation::Threaded(worker) => {
-                worker.poll_snapshot();
+                let alpha = worker.poll_for_render(std::time::Instant::now());
                 self.active_simulation = worker.current.active.clone();
-                self.accumulator =
-                    f64::from(worker.alpha(std::time::Instant::now())) * self.timing.seconds();
+                self.accumulator = f64::from(alpha) * self.timing.seconds();
                 while let Some(event) = worker.poll_event() {
                     match event.payload {
                         Event::CommandCompleted {
@@ -1597,6 +1665,7 @@ impl App {
             }
         }
         let alpha = self.timing.alpha(self.accumulator);
+        let spell_changed = self.palm_light.as_mut().is_some_and(|p| p.advance(seconds));
         let interpolating = self.active_simulation.iter().any(|&id| {
             let item = &self.world.items()[id];
             item.motion.is_some()
@@ -1640,6 +1709,7 @@ impl App {
                     .map(|e| &e.document.draft().rigs)
                     .or(self.library.config.camera.rigs.as_ref())
                     .filter(|_| self.library.config.camera.orbit.is_none());
+                let previous_target = view.camera.target();
                 if let Some(rigs) = rigs {
                     let p = self.world.items()[id].render_pose(alpha).0;
                     view.camera.track_space(
@@ -1659,8 +1729,10 @@ impl App {
                     view.camera
                         .set_target(self.world.items()[id].render_pose(alpha).0 + offset);
                 }
-                view.dirty = true;
-                self.simulation_dirty = true;
+                let moved = view.camera.target() != previous_target;
+                // Authored rigs can rotate or change lenses without moving the pivot.
+                view.dirty |= moved || rigs.is_some();
+                self.simulation_dirty |= moved;
             }
             let (velocity, exclude) = view.follow.map_or((Vec3::default(), None), |i| {
                 let item = &self.world.items()[i];
@@ -1673,7 +1745,7 @@ impl App {
             view.dirty |= view
                 .camera
                 .resolve_orbit(&*self.world, velocity, exclude, seconds);
-            view.dirty |= interpolating && alpha != self.last_alpha;
+            view.dirty |= spell_changed || (interpolating && alpha != self.last_alpha);
         }
         self.last_alpha = alpha;
     }
@@ -1699,7 +1771,7 @@ impl App {
         }
         if view.dirty || view.world_revision != Some(self.world.revision()) {
             self.serial = self.serial.wrapping_add(1);
-            if let Err(error) = view.frame.build(
+            if let Err(error) = view.frame.build_with_palm(
                 &*self.world,
                 &view.camera,
                 self.serial,
@@ -1707,6 +1779,7 @@ impl App {
                 self.timing.alpha(self.accumulator),
                 &self.active_simulation,
                 self.grid,
+                self.palm_light.as_mut().filter(|p| p.active()),
             ) {
                 eprintln!("Frame rejected: {error}");
                 return None;

@@ -270,7 +270,7 @@ impl World {
         };
         let rest: Vec<_> = skeleton.nodes().iter().map(|n| n.rest).collect();
         let previous = Arc::new(rest.clone());
-        self.poses.insert(
+        Arc::make_mut(&mut self.poses).insert(
             item,
             PosePublication {
                 binding,
@@ -298,7 +298,7 @@ impl World {
         if self.poses.get(&binding.item).map(|p| p.binding) != Some(binding) {
             return Err(PoseError::StaleBinding);
         }
-        self.poses.remove(&binding.item);
+        Arc::make_mut(&mut self.poses).remove(&binding.item);
         self.pose_recycle.remove(&binding.item);
         self.animation_binding_changed();
         Ok(())
@@ -323,8 +323,7 @@ impl World {
         if frame.time() != self.pose_time {
             return Err(PoseError::InvalidTime);
         }
-        let pose = self
-            .poses
+        let pose = Arc::make_mut(&mut self.poses)
             .get_mut(&binding.item)
             .ok_or(PoseError::StaleBinding)?;
         if pose.binding != binding {

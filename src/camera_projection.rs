@@ -4,6 +4,7 @@ use io_types::{Bounds, Vec3};
 /// One homogeneous view shared by rasterization, selection, culling and LOD.
 /// In camera coordinates w = 1 - convergence * z, so the target plane keeps
 /// its scale while parallel rays continuously converge toward a finite eye.
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) struct CameraProjection {
     pub target: Vec3,
     pub right: Vec3,

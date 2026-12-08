@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+io-decision = { path = "../io-decision" }
 io-types = { path = "../io-types" }
 io-assets = { path = "../io-assets" }
 io-world = { path = "../io-world" }
@@ -11,5 +12,6 @@ io-game = { path = "../io-game" }
 io-perception = { path = "../io-perception" }
 io-traversal = { path = "../io-traversal" }
 io-locomotion = { path = "../../plugins/io-locomotion" }
+io-lighting = { path = "../../plugins/io-lighting" }
 serde = { version = "1", features = ["derive"] }
 glam = "0.29.3"

@@ -1,46 +1,48 @@
 # Render ledger
 
-This is an experimental path, enabled by setting `IO_RENDER_LEDGER=1` before
-starting the application. The normal renderer remains the default because the
-first large-district measurements show lower upload traffic but lower FPS.
-The setting is read once per process, before the first render frame is built.
+Each Rust camera remembers the world identity and change sequence from its
+last successfully prepared frame. It reads `ChangeLog::since` from that cursor,
+so rendering can skip simulation ticks without losing changes. A new world,
+missing history or a terrain change triggers a full rebuild. An interrupted
+build leaves the camera without a cursor and forces the next build to resample.
 
-Rust owns the world and the authoritative render data. Each camera builds its
-visible frame with the existing `WorldView` query, selects model detail and
-sorts by model. It retains each item's previous render record, assigning a new
-version only when that record changes. A compact proposal contains the item
-ID, version and model ID in draw order. It and the corresponding complete
-records are borrowed by C for the duration of the frame; they are not copied
-just to cross the language boundary.
+The main and shadow passes retain separate sets of candidates. A change in
+query region or spatial revision triggers another spatial query. If the view
+and candidate list are stable, each pass revisits live items and changed
+scenery, including candidates that were previously culled. Animation, joint
+attachments and interpolation still run without a logged movement. Camera
+motion triggers fresh visibility and detail selection using cached world-space
+bounds and transforms. Each camera periodically drops geometry outside both
+candidate sets as it explores the world.
 
-The C renderer owns a ledger keyed by world identity and item ID. It compares
-proposed versions with its accepted versions and reads complete records only
-for misses or changes. Records occupy stable GPU slots; a separate per-frame
-array of slot numbers preserves model-grouped instanced draws. C records the
-frame revision once its instance, grid and joint uploads succeed. A failed
-ledger update invalidates its state so the next proposal can rebuild it. World
-identity changes also reset the ledger. Versions are per-camera render records,
-and the app's frame serial distinguishes changes across cameras. A proposal
-must describe its corresponding record accurately; item IDs and versions are
-nonzero. Existing callers without a ledger identity use full-frame streaming.
+Rust lends C the complete sorted instance arrays and a changed range per pass.
+A range is valid only when the renderer has uploaded the same world, mode and
+base frame serial. Missed frames and view switches use the complete arrays.
+The direct path skips empty ranges, patches small edits and replaces the
+buffer for larger edits or changes of length. Joint palettes, lighting, grass
+interactions and texture demand are handled separately.
 
-The initial ledger is populated from a complete proposal. Records that leave
-view remain available when they return; storage can grow with distinct items
-seen by the renderer. If the GPU's texture-buffer limit is reached, the ledger
-rebuilds from the current visible set. The renderer destroys all ledger storage
-with its graphics context. Draw-slot indices and animation joint matrices are
-still uploaded on changed frames; texture residency remains separate.
+Scenes with seeded foliage use the render ledger by default. Other scenes use
+the direct stream. Set `IO_RENDER_LEDGER=0` to force direct streaming or
+`IO_RENDER_LEDGER=1` to request the ledger for every scene. The setting is read
+once per process. Rebuild native clients after updating the `IoFrame` layout.
 
-This first implementation does **not** eliminate Rust's full visibility query,
-pose sampling, render-record construction, sorting, or CPU-side frame array.
-Nor does it use a separate request/response round trip: C checks the proposal
-and reads the matching borrowed records on demand. C's accepted revision is
-renderer-local; Rust does not yet use a returned acknowledgment to avoid its
-own frame-building work. Per-vertex GPU slot lookup and ledger bookkeeping
-have costs, so reduced upload traffic is not by itself proof of higher FPS.
+The ledger stores transforms, colors and joint offsets in stable GPU slots
+keyed by world and item ID. Rust supplies a version and model ID for each
+visible record. C reads complete records only on misses or version changes.
+A separate array of slot numbers maintains model order as foliage enters or
+leaves view. It uploads only when the order or count changes, or when the
+renderer has to reconcile the full proposal. The renderer accepts a serial
+after the uploads succeed. A failed ledger update invalidates the ledger.
+
+Records can remain resident after leaving view. At the texture-buffer limit
+the ledger rebuilds from the visible set. If that set alone exceeds the limit,
+the renderer uses the direct stream. All GPU storage belongs to the renderer
+and is released with its graphics context.
 
 ## Initial large-district comparison
 
+These historical measurements predate incremental frame preparation.
 Two runs per mode on Apple M3 Pro, 2560x1600, 4x MSAA, 60 warm-up and 180
 measured frames, orbiting camera, HUD enabled, and the untextured
 `assets/district/huge.json` scene. The scene has 80,446 items, approximately
@@ -57,6 +59,6 @@ the two runs and cannot determine precisely where time is spent.
 | GPU elapsed query | 21.53–21.75 ms | 22.49–22.50 ms |
 
 The ledger reads compact proposals in shared CPU memory and uploads a slot
-list; it does not make a per-item Rust/C round trip. These comparisons do not
+list without a per-item Rust/C round trip. These comparisons do not
 isolate the costs of version tracking, hashing, partial uploads, or shader
 lookups. GPU and CPU times overlap and must not be added together.

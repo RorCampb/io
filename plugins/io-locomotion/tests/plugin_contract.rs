@@ -1,3 +1,8 @@
+#![allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "the test harness hosts the plugin"
+)]
 //! An external developer's plugin: no dependency on the playground or its enemy rules.
 use io_game::{GamePlugin, PluginInfo, PluginWorld, Session, Tick};
 use io_locomotion::*;
@@ -30,10 +35,7 @@ impl GamePlugin for LocalActionGame {
     type Event = ();
     type Error = Error;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "local-action-contract-test",
-            version: 1,
-        }
+        PluginInfo::new("local-action-contract-test")
     }
     fn validate(&self, world: &dyn WorldView) -> Result<(), Error> {
         self.movement.validate(world)
@@ -374,10 +376,7 @@ impl GamePlugin for MyGame {
     type Event = MyEvent;
     type Error = Error;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "third-party-example",
-            version: 1,
-        }
+        PluginInfo::new("third-party-example")
     }
     fn validate(&self, w: &dyn WorldView) -> Result<(), Error> {
         self.movement.validate(w)

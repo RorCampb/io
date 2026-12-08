@@ -9,9 +9,12 @@ import struct
 ROOT = Path(__file__).resolve().parents[1]
 
 
+BLADE_LENGTH = 0.9
+
+
 def sword_mesh(path):
     positions, normals, indices = [], [], []
-    # glTF Y-up maps to engine Z-up. The hand-local blade runs engine +Y.
+    # glTF Y-up maps to engine Z-up. The mesh-local blade runs engine +Y.
     def box(lo, hi):
         faces = [(0, -1, (0, 4, 6, 2)), (0, 1, (1, 3, 7, 5)),
                  (1, -1, (0, 1, 5, 4)), (1, 1, (2, 6, 7, 3)),
@@ -28,7 +31,7 @@ def sword_mesh(path):
             indices.extend(start + i for i in (0, 1, 2, 0, 2, 3))
     box((-0.025, -0.13, -0.025), (0.025, 0.12, 0.025))
     box((-0.16, 0.10, -0.035), (0.16, 0.15, 0.035))
-    box((-0.045, 0.15, -0.012), (0.045, 0.9, 0.012))
+    box((-0.045, 0.15, -0.012), (0.045, BLADE_LENGTH, 0.012))
     p = struct.pack(f'<{len(positions)*3}f', *(v for xyz in positions for v in xyz))
     n = struct.pack(f'<{len(normals)*3}f', *(v for xyz in normals for v in xyz))
     i = struct.pack(f'<{len(indices)}H', *indices)
@@ -49,6 +52,18 @@ def sword_mesh(path):
     path.write_text(json.dumps(gltf) + '\n')
 
 
+def sword_asset():
+    tip = dict(translation=[0, BLADE_LENGTH, 0], rotation_xyzw=[0, 0, 0, 1])
+    return dict(name='sword-mesh', file='sword.gltf', rig=dict(sockets=dict(blade_tip=tip)))
+
+
+def sword_combat(swing_speed=1.0):
+    """Right-hand blade and the imported two-handed guard and slash clips."""
+    return dict(weapon=dict(item='sword', animated=True,
+                            swing_speed=swing_speed, max_speed=22, max_acceleration=320,
+                            stiffness=1000, damping=45))
+
+
 def main():
     source = json.loads((ROOT / 'assets/dungeon/battle-combat.json').read_text())
     hero = copy.deepcopy(next(i for i in source['items'] if i['name'] == 'hero'))
@@ -57,17 +72,14 @@ def main():
         'player', 'walk_speed', 'crouch_speed', 'jump_speed', 'gravity',
         'standing_height', 'crouch_height', 'turn_speed', 'blend_seconds', 'clips')}
     traversal['walk_speed'] = 2.5
-    traversal['combat'] = {'hand_bone': 'mixamorig:RightHand', 'aim_bone': 'mixamorig:RightArm', 'weapon': {'item': 'sword', 'length': 0.9,
-                                    'idle_clip': '2hand_idle', 'left_clip': 'stable_sword_inward_slash',
-                                    'right_clip': 'stable_sword_outward_slash',
-                                    'swing_speed': 0.3, 'max_speed': 22, 'max_acceleration': 320,
-                                    'stiffness': 1000, 'damping': 45}}
+    # Slow down the lab for inspecting the blade path.
+    traversal['combat'] = sword_combat(swing_speed=0.3)
     camera = copy.deepcopy(source['camera'])
     camera['target'] = [10, 10, 1.33]
     camera['zoom'] = 6
     scene = {'version': 1, 'origin': [0, 0, 0], 'dimensions': [20, 20, 12], 'simulation': {'tick_hz': 60},
              'camera': camera, 'packages': [{'namespace': 'mixamo', 'file': '../weapon-animations/package.json'}],
-             'assets': [{'name': 'stone', 'builtin': 'box'}, {'name': 'sword-mesh', 'file': 'sword.gltf'}],
+             'assets': [{'name': 'stone', 'builtin': 'box'}, sword_asset()],
              'items': [{'name': 'floor', 'asset': 'stone', 'position': [0, 0, -0.2], 'scale': [20, 20, 0.2],
                         'tint': [0.22, 0.28, 0.31], 'physics_body': {'type': 'static'},
                         'collider': {'shape': {'type': 'box', 'half_extents': [10, 10, 0.1]}, 'offset': [10, 10, 0.1]}},

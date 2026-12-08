@@ -5,6 +5,8 @@ use io_types::{Bounds, Vec3};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
+mod rig;
+pub use rig::{RigBindings, RigConfig, SocketConfig};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -14,7 +16,15 @@ pub struct AssetConfig {
     pub builtin: Option<BuiltinMesh>,
     pub kind: Option<MeshKind>,
     pub clips: Option<Vec<String>>,
+    #[serde(default)]
+    pub rig: RigConfig,
+    /// Grass meshes encode each blade's local root in UV and flexibility in alpha.
+    #[serde(default)]
+    pub vegetation: bool,
+    #[serde(default = "default_true")]
+    pub casts_shadows: bool,
 }
+fn default_true() -> bool { true }
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BuiltinMesh {
@@ -45,6 +55,13 @@ impl AssetConfig {
         }
     }
     pub fn validate_model(&self, model: &Model) -> Result<(), String> {
+        self.resolve_model(model).map(drop)
+    }
+    pub fn resolve_model(&self, model: &Model) -> Result<RigBindings, String> {
+        if self.vegetation && (model.joint_count() != 0 || model.parts().iter().any(|part|
+            part.base_texture != 0 || part.normal_texture != 0 || part.metallic_roughness_texture != 0)) {
+            return Err(format!("asset {}: vegetation meshes must be unskinned and untextured", self.name));
+        }
         if let Some(kind) = self.kind {
             if (kind == MeshKind::Skinned) != (model.joint_count() > 0) {
                 return Err(format!(
@@ -69,7 +86,7 @@ impl AssetConfig {
                 ));
             }
         }
-        Ok(())
+        self.rig.resolve(model).map_err(|error| format!("asset {}: {error}", self.name))
     }
 }
 

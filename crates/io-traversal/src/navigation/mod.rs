@@ -3,15 +3,16 @@
 use io_types::Vec3;
 use io_world::WorldView;
 use serde::Deserialize;
-use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
+use std::collections::HashSet;
 use std::sync::Arc;
 mod provider;
 pub use provider::*;
 mod refinement;
+mod search;
 pub use refinement::{
     HandoffRequest, RefineProgress, RefineRequest, RouteHandoff, RouteRefinement,
 };
+use search::RouteSearch;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Cell(pub i32, pub i32);
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -114,28 +115,9 @@ impl<N: Copy + Eq + std::hash::Hash> Knowledge<N> {
 }
 
 #[derive(Clone, Debug)]
-struct Search<P: RouteProvider> {
-    open: BinaryHeap<Reverse<(u64, u64, P::Node)>>,
-    cost: HashMap<P::Node, u64>,
-    parents: HashMap<P::Node, (P::Node, P::Action)>,
-    positions: HashMap<P::Node, Vec3>,
-    start: P::Node,
-    goal: P::Node,
-    first: Waypoint<P::Action>,
-    last: Waypoint<P::Action>,
-    transient_blocker: bool,
-    mode: SearchMode,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SearchMode {
-    AvoidActors,
-    ConfirmReachability,
-}
-
-#[derive(Clone, Debug)]
 enum State<P: RouteProvider> {
     New,
-    Searching(Arc<Search<P>>),
+    Searching(Arc<RouteSearch<P>>),
     Route {
         steps: Arc<[Waypoint<P::Action>]>,
         next: usize,
@@ -389,7 +371,11 @@ impl<P: RouteProvider> Navigation<P> {
     }
     pub fn familiarize(&mut self, world: &dyn WorldView, agent: &mut Agent<P>, points: &[Vec3]) {
         self.synchronize(self.revision(world));
-        for point in points.iter().take(256).filter(|p| p.finite()) {
+        for point in points
+            .iter()
+            .take(crate::MAX_FAMILIAR_POINTS)
+            .filter(|p| p.finite())
+        {
             for node in self
                 .provider
                 .familiarize(world, agent.profile, *point, &mut self.stats)
@@ -431,123 +417,14 @@ impl<P: RouteProvider> Navigation<P> {
                             && e.first.position.finite()
                             && e.last.position.finite() =>
                     {
-                        State::Searching(Arc::new(Search {
-                            open: BinaryHeap::from([Reverse((0, 0, e.start.node))]),
-                            cost: HashMap::from([(e.start.node, 0)]),
-                            parents: HashMap::new(),
-                            positions: HashMap::from([(e.start.node, e.start.position)]),
-                            start: e.start.node,
-                            goal: e.goal,
-                            first: e.first,
-                            last: e.last,
-                            transient_blocker: false,
-                            mode: SearchMode::AvoidActors,
-                        }))
+                        State::Searching(Arc::new(RouteSearch::new(e)))
                     }
                     Ok(_) => State::Failed,
                     Err(Failure::Blocked) => State::Blocked,
                     Err(Failure::Unreachable) => State::Unreachable,
                 };
         }
-        if let State::Searching(search) = &mut agent.state {
-            let search = Arc::make_mut(search);
-            for _ in 0..budget.min(4096) {
-                let Some(Reverse((_, cost, cell))) = search.open.pop() else {
-                    if search.transient_blocker && search.mode == SearchMode::AvoidActors {
-                        // Distinguish a genuinely impossible route from temporary actor traffic.
-                        search.mode = SearchMode::ConfirmReachability;
-                        search.open.push(Reverse((0, 0, search.start)));
-                        search.cost.clear();
-                        search.cost.insert(search.start, 0);
-                        search.parents.clear();
-                        continue;
-                    }
-                    agent.state = State::Unreachable;
-                    break;
-                };
-                if search.cost.get(&cell) != Some(&cost) {
-                    continue;
-                }
-                self.stats.expanded += 1;
-                agent.knowledge.learn(revision, cell);
-                if cell == search.goal {
-                    if search.mode == SearchMode::ConfirmReachability {
-                        agent.state = State::Blocked;
-                        break;
-                    }
-                    let mut path = VecDeque::from([search.last]);
-                    let mut c = cell;
-                    while c != search.start {
-                        let (parent, action) = search.parents[&c];
-                        path.push_front(Waypoint {
-                            position: search.positions[&c],
-                            action,
-                        });
-                        c = parent;
-                    }
-                    path.push_front(search.first);
-                    agent.state = State::Route {
-                        steps: Vec::from(path).into(),
-                        next: 0,
-                        refined: false,
-                    };
-                    break;
-                }
-
-                let from = Location {
-                    node: cell,
-                    position: search.positions[&cell],
-                };
-                let neighbors =
-                    self.provider
-                        .neighbors(world, agent.profile, from, &mut self.stats);
-                // A bounded contract, not silently truncated connectivity.
-                if neighbors.len() > 64
-                    || neighbors
-                        .iter()
-                        .any(|n| n.cost == 0 || !n.destination.position.finite())
-                {
-                    agent.state = State::Failed;
-                    break;
-                }
-                for edge in neighbors {
-                    let next = edge.destination.node;
-                    agent.knowledge.learn(revision, next);
-                    let approach = self.provider.goal_approach_radius(agent.profile);
-                    if search.mode == SearchMode::AvoidActors
-                        && !(approach.is_finite()
-                            && approach > 0.
-                            && distance(edge.destination.position, search.last.position)
-                                <= approach)
-                        && !self.provider.connection_clear(
-                            world,
-                            agent.profile,
-                            agent.actor,
-                            from,
-                            &edge,
-                        )
-                    {
-                        search.transient_blocker = true;
-                        continue;
-                    }
-                    let Some(candidate) = cost.checked_add(edge.cost) else {
-                        continue;
-                    };
-                    if search.cost.get(&next).is_some_and(|old| *old <= candidate) {
-                        continue;
-                    }
-                    search.cost.insert(next, candidate);
-                    search.positions.insert(next, edge.destination.position);
-                    search.parents.insert(next, (cell, edge.action));
-                    let heuristic = self.provider.heuristic(next, search.goal);
-                    search.open.push(Reverse((
-                        candidate.saturating_add(heuristic),
-                        candidate,
-                        next,
-                    )));
-                }
-            }
-        }
+        self.advance_search(world, agent, revision, budget);
         if let State::Route { steps, next, .. } = &mut agent.state {
             while steps.get(*next).is_some_and(|p| {
                 self.provider.automatic_completion(p.action)

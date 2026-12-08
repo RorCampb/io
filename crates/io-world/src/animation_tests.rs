@@ -105,6 +105,28 @@ fn snapshots_share_pose_arrays_but_remain_immutable_during_future_ticks() {
 }
 
 #[test]
+fn publication_updates_add_change_and_remove_poses() {
+    let mut world = world();
+    let mut view = world.snapshot();
+    let (stage, _, _) = stage();
+    let source = world.register_animator(skeleton(), stage).unwrap();
+    let binding = world.bind_animator(source, 1).unwrap();
+    view.apply_update(world.take_publication_update());
+    assert!(view.pose(1).is_some());
+    world.simulate(&[0], 0.25);
+    view.apply_update(world.take_publication_update());
+    let frozen = view.clone();
+    assert_eq!(view.pose(1).unwrap().current()[0].translation.x, 1.25);
+    world.simulate(&[0], 0.25);
+    view.apply_update(world.take_publication_update());
+    assert_eq!(view.pose(1).unwrap().current()[0].translation.x, 1.5);
+    assert_eq!(frozen.pose(1).unwrap().current()[0].translation.x, 1.25);
+    world.unbind_animator(binding).unwrap();
+    view.apply_update(world.take_publication_update());
+    assert!(view.pose(1).is_none());
+}
+
+#[test]
 fn failure_keeps_the_last_complete_pose_and_a_repaired_producer_can_retry() {
     let mut world = world();
     let (stage, broken, _) = stage();

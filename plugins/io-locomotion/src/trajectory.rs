@@ -211,9 +211,7 @@ impl Stage<TrajectoryRequest<'_>> for TrajectoryStage {
             || !(0.1..=12.).contains(&r.speed)
             || !r.braking.is_finite()
             || r.braking <= 0.
-            || !r.seconds.is_finite()
-            || !(0. ..=0.25).contains(&r.seconds)
-            || r.seconds == 0.
+            || !io_game::Tick::is_valid_duration(r.seconds)
         {
             return Err(Error::InvalidInput);
         }

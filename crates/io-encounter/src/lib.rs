@@ -1,4 +1,10 @@
 #![forbid(unsafe_code)]
+#![deny(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    clippy::disallowed_macros
+)]
+#![cfg_attr(test, allow(clippy::disallowed_types, clippy::disallowed_methods))]
 //! Example game plugin: factions, damage, projectiles, NPCs and opportunity attacks.
 pub use io_game::MovementWindow;
 use io_game::{
@@ -847,10 +853,7 @@ impl GamePlugin for Encounter {
     type Event = CombatEvent;
     type Error = GameError;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "io-encounter",
-            version: 1,
-        }
+        PluginInfo::new("io-encounter")
     }
     fn validate(&self, world: &dyn WorldView) -> Result<(), GameError> {
         self.validate_world(world)

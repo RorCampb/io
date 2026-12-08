@@ -48,6 +48,8 @@ pub struct Clip {
     pub(crate) duration: f32,
     start: f32,
     tracks: Vec<Track>,
+    /// Model-space positions of the skeleton roots at the first authored frame.
+    start_root_positions: std::sync::OnceLock<Vec<(usize, Vec3)>>,
 }
 impl Clip {
     pub fn name(&self) -> &str {
@@ -704,6 +706,7 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
             duration: 0.,
             start: f32::INFINITY,
             tracks: Vec::new(),
+            start_root_positions: Default::default(),
         };
         for channel in animation.channels() {
             let reader = channel.reader(|b| buffers.get(b.index()).map(|d| d.as_ref()));
@@ -850,6 +853,7 @@ mod tests {
         }];
         model.clips.push(Clip {
             name: "travel".into(),
+            start_root_positions: Default::default(),
             start: 0.,
             duration: 1.,
             tracks: vec![
@@ -975,6 +979,7 @@ mod tests {
         model.order = vec![0];
         model.clips.push(Clip {
             name: "test".into(),
+            start_root_positions: Default::default(),
             start: 2.,
             duration: 2.,
             tracks: vec![
@@ -1001,6 +1006,34 @@ mod tests {
         assert!(model.globals(Some(0), 1.)[0]
             .transform_vector3(Vec3::Y)
             .abs_diff_eq(Vec3::Y, 0.0001));
+    }
+    #[test]
+    fn cached_clip_roots_match_independently_sampled_joint_frames() {
+        let model = load_model(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/action-adventure/x_bot.glb"),
+        )
+        .unwrap();
+        let mut workspace = model.pose_workspace();
+        for (clip, animation) in model.clips.iter().enumerate() {
+            for root_motion in [
+                io_types::RootMotion::InPlace,
+                io_types::RootMotion::InPlaceFixedHeight,
+            ] {
+                let sample = PoseSample {
+                    clip,
+                    root_motion,
+                    time: animation.duration * 0.37,
+                    looping: true,
+                };
+                let expected = model.node_globals(&model.controlled_locals(sample));
+                let actual = model
+                    .sample_joint_transforms(Some(sample), None, &mut workspace)
+                    .unwrap();
+                for (joint, matrix) in model.joints.iter().zip(actual) {
+                    assert_eq!(*matrix, (conversion() * expected[joint.node]).to_cols_array());
+                }
+            }
+        }
     }
     #[test]
     fn runner_clip_moves_vertices_and_loops_in_bind_space() {

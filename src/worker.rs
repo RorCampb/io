@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! One world owner; bounded commands and immutable, latest-only publications.
+//! One world owner; bounded commands and completed-tick publications.
 use crate::timing::SimulationTiming;
 use io_types::{Envelope, MessageId, Vec3};
 use io_world::{CommandOutcome, World, WorldCommand, WorldSnapshot, WorldView};
@@ -10,9 +10,7 @@ use std::sync::{
     mpsc, Arc, Mutex,
 };
 use std::thread::{self, JoinHandle};
-#[cfg(test)]
-use std::time::Duration;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub const COMMAND_CAPACITY: usize = 64;
 
@@ -61,15 +59,46 @@ pub enum Status {
     Panicked,
 }
 
+#[derive(Clone)]
 pub struct Publication {
+    #[cfg(not(feature = "snapshot-profiling"))]
     pub game: crate::game::Game,
+    #[cfg(feature = "snapshot-profiling")]
+    pub game: ProfiledGame,
     pub world: WorldSnapshot,
     pub active: Arc<[usize]>,
     pub tick: u64,
+    // The presentation clock follows the fixed tick schedule. Completion time
+    // includes variable simulation work and is only used to measure latency.
+    interpolate_at: Instant,
     pub completed_at: Instant,
     pub simulation_ms: f64,
     pub snapshot_ms: f64,
     pub overruns: u64,
+}
+
+#[cfg(feature = "snapshot-profiling")]
+#[derive(Clone)]
+pub struct ProfiledGame(Option<crate::game::Game>, u64);
+#[cfg(feature = "snapshot-profiling")]
+impl From<crate::game::Game> for ProfiledGame {
+    fn from(game: crate::game::Game) -> Self { Self(Some(game),io_profiler::tick()) }
+}
+#[cfg(feature = "snapshot-profiling")]
+impl Deref for ProfiledGame {
+    type Target=crate::game::Game;
+    fn deref(&self) -> &Self::Target { self.0.as_ref().expect("published game exists") }
+}
+#[cfg(feature = "snapshot-profiling")]
+impl Drop for ProfiledGame {
+    fn drop(&mut self) {
+        let game=self.0.take();
+        io_profiler::with_tick(self.1, || io_profiler::with_context(io_profiler::Context::Publication, ||
+            io_profiler::measure(io_profiler::Phase::DropGame, || drop(game))));
+    }
+}
+impl Publication {
+    pub fn game(&self) -> &crate::game::Game { &self.game }
 }
 
 pub struct Worker {
@@ -83,6 +112,7 @@ pub struct Worker {
     thread: Option<JoinHandle<()>>,
     next_id: u64,
     outstanding: usize,
+    early: Option<Arc<Publication>>,
     pub current: Arc<Publication>,
 }
 
@@ -92,7 +122,7 @@ pub fn select_active(world: &World, regions: &[Region]) -> Vec<usize> {
         if let Some(id) = region.follow.filter(|&id| id < world.items().len()) {
             active.insert(id);
         }
-        for id in world.query(region.center, region.radius) {
+        for id in world.simulation_candidates() {
             let item = &world.items()[id];
             if (item.needs_simulation() || world.pose(item.id).is_some())
                 && item
@@ -122,17 +152,22 @@ impl Worker {
     }
 
     pub fn spawn_with_game(
-        world: World,
+        mut world: World,
         regions: Vec<Region>,
         timing: SimulationTiming,
         game: crate::game::Game,
     ) -> Result<Self, String> {
+        let now = Instant::now();
         let current = Arc::new(Publication {
+            #[cfg(feature = "snapshot-profiling")]
+            game: ProfiledGame::from(game.clone()),
+            #[cfg(not(feature = "snapshot-profiling"))]
             game: game.clone(),
             active: select_active(&world, &regions).into(),
-            world: world.snapshot(),
+            world: world.take_publication_update().into_snapshot(),
             tick: 0,
-            completed_at: Instant::now(),
+            interpolate_at: now,
+            completed_at: now,
             simulation_ms: 0.,
             snapshot_ms: 0.,
             overruns: 0,
@@ -174,6 +209,7 @@ impl Worker {
             thread: Some(thread),
             next_id: 1,
             outstanding: 0,
+            early: None,
             current,
         })
     }
@@ -254,17 +290,36 @@ impl Worker {
         drop(old);
     }
 
-    /// Only the publication pointer is locked, never the world or the physics solve.
+    /// Every tick is independently readable. Retain only the newest one and
+    /// release the previous read handle outside the publisher's lock.
     pub fn poll_snapshot(&mut self) -> bool {
-        let newest = match self.latest.try_lock() {
-            Ok(slot) => slot.clone(),
-            Err(_) => return false,
-        };
-        if Arc::ptr_eq(&newest, &self.current) {
-            return false;
-        }
-        self.current = newest;
+        self.early = None;
+        let Some(next) = self.newer_snapshot() else { return false };
+        self.current = next;
         true
+    }
+
+    pub fn poll_for_render(&mut self, now: Instant) -> f32 {
+        // If every display frame lands just before a tick boundary, finish the
+        // previous interval even when a newer publication has replaced it.
+        if self.early.as_ref().is_some_and(|next| now >= next.interpolate_at) {
+            self.current = self.early.take().unwrap();
+        }
+        if let Some(next) = self.newer_snapshot() {
+            if now < next.interpolate_at && next.tick == self.current.tick + 1 {
+                self.early = Some(next);
+            } else {
+                // A slow reader can skip ticks. Never wait on an interval it missed.
+                self.current = next;
+                self.early = None;
+            }
+        }
+        self.alpha(now)
+    }
+
+    fn newer_snapshot(&self) -> Option<Arc<Publication>> {
+        let slot = self.latest.try_lock().ok()?;
+        (slot.tick > self.current.tick).then(|| Arc::clone(&slot))
     }
 
     pub fn alpha(&self, now: Instant) -> f32 {
@@ -272,7 +327,7 @@ impl Worker {
             return 1.;
         }
         self.timing.alpha(
-            now.saturating_duration_since(self.current.completed_at)
+            now.saturating_duration_since(self.current.interpolate_at)
                 .as_secs_f64(),
         )
     }
@@ -302,7 +357,11 @@ struct Task {
 
 impl Task {
     fn run(mut self) {
+        #[cfg(feature = "snapshot-profiling")]
+        io_profiler::set_role(io_profiler::Role::Worker);
         let dt = self.timing.period();
+        // Allow a small, fixed publication window without buffering a full tick.
+        let lead = (dt / 4).min(Duration::from_millis(2));
         let mut deadline = Instant::now() + dt;
         let mut tick = 0_u64;
         let mut overruns = 0;
@@ -331,6 +390,8 @@ impl Task {
                     .take(COMMAND_CAPACITY - pending.len()),
             );
             tick = tick.checked_add(1).expect("simulation tick exhausted");
+            #[cfg(feature = "snapshot-profiling")]
+            io_profiler::set_tick(tick);
             for command in pending.drain(..) {
                 let event = match command.payload {
                     Command::World(payload) => Event::CommandCompleted {
@@ -354,16 +415,36 @@ impl Task {
             }
             let started = Instant::now();
             let regions = self.regions.lock().unwrap().clone();
+            #[cfg(feature = "snapshot-profiling")]
+            let active = io_profiler::with_context(io_profiler::Context::Tick, ||
+                io_profiler::measure(io_profiler::Phase::SelectActive, || select_active(&self.world,&regions)));
+            #[cfg(not(feature = "snapshot-profiling"))]
             let active = select_active(&self.world, &regions);
+            #[cfg(feature = "snapshot-profiling")]
+            io_profiler::with_context(io_profiler::Context::Tick, ||
+                io_profiler::measure(io_profiler::Phase::Simulate, ||
+                    self.game.step(&mut self.world, &active, self.timing.seconds() as f32)))
+                .expect("validated simulation timestep");
+            #[cfg(not(feature = "snapshot-profiling"))]
             self.game
                 .step(&mut self.world, &active, self.timing.seconds() as f32)
                 .expect("validated simulation timestep");
             let simulation_ms = started.elapsed().as_secs_f64() * 1000.;
             let copying = Instant::now();
-            let snapshot = self.world.snapshot();
+            #[cfg(feature = "snapshot-profiling")]
+            let update = io_profiler::with_context(io_profiler::Context::Publication, ||
+                io_profiler::measure(io_profiler::Phase::CollectUpdate, || self.world.take_publication_update()));
+            #[cfg(not(feature = "snapshot-profiling"))]
+            let update = self.world.take_publication_update();
+            #[cfg(feature = "snapshot-profiling")]
+            let game = io_profiler::with_context(io_profiler::Context::Publication, ||
+                io_profiler::measure(io_profiler::Phase::CloneGame, || self.game.clone()));
+            #[cfg(not(feature = "snapshot-profiling"))]
             let game = self.game.clone();
+            let world = update.into_snapshot();
             let snapshot_ms = copying.elapsed().as_secs_f64() * 1000.;
             let completed_at = Instant::now();
+            let interpolate_at = deadline + lead;
             deadline += dt;
             // Slow physics slows simulation time. Never pile up catch-up work on rendering.
             if completed_at > deadline {
@@ -372,17 +453,21 @@ impl Task {
             }
             let failed = self.world.physics_error().is_some();
             let publication = Arc::new(Publication {
+                #[cfg(feature = "snapshot-profiling")]
+                game: ProfiledGame::from(game),
+                #[cfg(not(feature = "snapshot-profiling"))]
                 game,
-                world: snapshot,
+                world,
                 active: active.into(),
                 tick,
+                interpolate_at,
                 completed_at,
                 simulation_ms,
                 snapshot_ms,
                 overruns,
             });
-            let old = { std::mem::replace(&mut *self.latest.lock().unwrap(), publication) };
-            drop(old);
+            let previous = std::mem::replace(&mut *self.latest.lock().unwrap(), publication);
+            drop(previous);
             if failed {
                 self.status.store(2, Ordering::Release);
                 return;
@@ -422,6 +507,60 @@ impl Simulation {
 mod tests {
     use super::*;
     use io_world::{BodyKind, Collider, ColliderShape, Durability, Item, PhysicsBody, Space};
+
+    #[test]
+    fn simulation_candidates_match_spatial_selection_in_village() {
+        let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/hillside-village.json");
+        let library=crate::model::ModelLibrary::load(&path).unwrap();
+        let world=crate::demo::world(&library).unwrap();
+        for center in [Vec3::new(287.,221.,5.),Vec3::new(205.,165.,5.),Vec3::new(550.,450.,5.)] {
+            let regions=[Region{center,radius:120.,follow:Some(0)}];
+            let mut expected:HashSet<_>=world.physics_indices().iter().copied().collect();
+            expected.insert(0);
+            for id in world.query(center,120.) {
+                let item=&world.items()[id];
+                if (item.needs_simulation() || world.pose(item.id).is_some()) && item.visibility_bounds().within_radius(center,120.) {
+                    expected.insert(id);
+                }
+            }
+            let mut expected:Vec<_>=expected.into_iter().collect();expected.sort_unstable();
+            assert_eq!(select_active(&world,&regions),expected);
+        }
+    }
+
+    #[test]
+    fn village_updates_match_complete_snapshots() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets/dungeon/hillside-village.json");
+        let library = crate::model::ModelLibrary::load(&path).unwrap();
+        let mut world = crate::demo::world(&library).unwrap();
+        let mut game = crate::demo::game(&library, &world).unwrap();
+        let mut view = world.snapshot();
+        drop(world.take_publication_update());
+        let regions = [Region { center: Vec3::new(205., 165., 4.5), radius: 200., follow: Some(0) }];
+        for _ in 0..24 {
+            let active = select_active(&world, &regions);
+            game.step(&mut world, &active, 1. / 144.).unwrap();
+            view.apply_update(world.take_publication_update());
+            let full = world.snapshot();
+            assert_eq!(view.items(), full.items());
+            assert_eq!(view.revision(), full.revision());
+            for item in full.items() {
+                let expected = full.pose(item.id);
+                let actual = view.pose(item.id);
+                assert_eq!(actual.is_some(), expected.is_some());
+                if let (Some(actual), Some(expected)) = (actual, expected) {
+                    assert_eq!(actual.time(), expected.time());
+                    assert_eq!(actual.current(), expected.current());
+                    assert_eq!(actual.previous(), expected.previous());
+                }
+            }
+            for p in [Vec3::new(205., 165., 4.5), Vec3::new(287., 221., 5.), Vec3::new(0., 0., 0.)] {
+                assert_eq!(view.query(p, 45.), full.query(p, 45.));
+                assert_eq!(view.query_physical(p, 45.), full.query_physical(p, 45.));
+            }
+        }
+    }
 
     fn world() -> World {
         let mut physics = PhysicsBody::new(BodyKind::Dynamic);
@@ -534,6 +673,53 @@ mod tests {
     }
 
     #[test]
+    fn render_clock_ignores_completion_jitter_and_finishes_the_previous_tick() {
+        let timing = SimulationTiming::new(60).unwrap();
+        let mut worker = Worker::spawn_with_timing(world(), Vec::new(), timing).unwrap();
+        worker.stop.store(true, Ordering::Release);
+        worker.thread.take().unwrap().join().unwrap();
+        let start = Instant::now();
+        let dt = timing.period();
+        let mut first = (*worker.current).clone();
+        first.tick = 1;
+        first.interpolate_at = start;
+        first.completed_at = start - Duration::from_millis(1);
+        let mut next = first.clone();
+        worker.current = Arc::new(first);
+        next.tick = 2;
+        next.interpolate_at += dt;
+        next.completed_at = next.interpolate_at - Duration::from_micros(200);
+        *worker.latest.lock().unwrap() = Arc::new(next);
+
+        let early = worker.poll_for_render(start + dt - Duration::from_micros(100));
+        assert_eq!(worker.current.tick, 1);
+        assert!((early - 0.994).abs() < 0.0001);
+        assert_eq!(worker.poll_for_render(start + dt), 0.);
+        assert_eq!(worker.current.tick, 2);
+        assert!((worker.poll_for_render(start + dt + dt / 2) - 0.5).abs() < 0.0001);
+        assert_eq!(worker.poll_for_render(start + dt * 3), 1.);
+    }
+
+    #[test]
+    fn render_clock_progresses_even_when_every_poll_is_early() {
+        let timing = SimulationTiming::new(60).unwrap();
+        let mut worker = Worker::spawn_with_timing(world(), Vec::new(), timing).unwrap();
+        worker.stop.store(true, Ordering::Release);
+        worker.thread.take().unwrap().join().unwrap();
+        let start = Instant::now();
+        for tick in [1, 2, 3, 4, 6, 8] {
+            let mut next = (*worker.current).clone();
+            next.tick = tick;
+            next.interpolate_at = start + timing.period() * tick as u32;
+            next.completed_at = next.interpolate_at - Duration::from_millis(1);
+            let now = next.completed_at;
+            *worker.latest.lock().unwrap() = Arc::new(next);
+            worker.poll_for_render(now);
+            assert_eq!(worker.current.tick, if tick <= 4 { tick - 1 } else { tick });
+        }
+    }
+
+    #[test]
     fn frozen_consumer_does_not_block_publication_and_physics_matches_inline() {
         let mut reference = world();
         let timing = SimulationTiming::new(144).unwrap();
@@ -546,17 +732,33 @@ mod tests {
             reference.simulate(&[0], worker.timing().seconds() as f32);
         }
         assert_eq!(reference.items(), snapshot.world.items());
-        assert_eq!(worker.alpha(snapshot.completed_at), 0.);
-        assert!((worker.alpha(snapshot.completed_at + timing.period() / 2) - 0.5).abs() < 0.0001);
+        assert_eq!(worker.alpha(snapshot.interpolate_at), 0.);
+        assert!((worker.alpha(snapshot.interpolate_at + timing.period() / 2) - 0.5).abs() < 0.0001);
         assert_eq!(
-            worker.alpha(snapshot.completed_at + Duration::from_secs(10)),
+            worker.alpha(snapshot.interpolate_at + Duration::from_secs(10)),
             1.
         );
         assert_eq!(
-            worker.alpha(snapshot.completed_at - Duration::from_millis(1)),
+            worker.alpha(snapshot.interpolate_at - Duration::from_millis(1)),
             0.
         );
         assert!(std::mem::size_of::<Envelope<Event>>() <= 32);
+    }
+
+    #[test]
+    fn slow_reader_can_skip_publications_and_keep_a_frozen_view() {
+        let timing = SimulationTiming::new(144).unwrap();
+        let mut worker = Worker::spawn_with_timing(world(), Vec::new(), timing).unwrap();
+        let frozen = worker.current.clone();
+        wait_until(|| worker.latest.lock().unwrap().tick > 34);
+        assert!(worker.poll_snapshot());
+        let mut reference = world();
+        for _ in 0..worker.current.tick {
+            reference.simulate(&[0], timing.seconds() as f32);
+        }
+        assert_eq!(worker.current.world.items(), reference.items());
+        assert_eq!(frozen.tick, 0);
+        assert_eq!(frozen.world.item(1).unwrap().transform.anchor, Vec3::default());
     }
 
     #[test]

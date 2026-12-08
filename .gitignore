@@ -3,3 +3,16 @@
 Cargo.lock
 .DS_Store
 __pycache__/
+
+# Local benchmark scenes and workbench scratch files
+/assets/dungeon/.*.benchmark.json
+*.io-edit-*.tmp
+
+# Blender backups and generated previews
+*.blend[0-9]*
+/assets/**/preview.png
+/assets/**/*-preview.png
+/assets/medieval-kit/houses/hillside-houses.blend
+/assets/medieval-kit/wooden-lantern.blend
+/assets/sandstone-kit/**/modules.png
+/assets/sandstone-kit/**/*.blend

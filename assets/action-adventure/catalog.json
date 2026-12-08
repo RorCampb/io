@@ -633,6 +633,32 @@
       ],
       "baked_pose_max_matrix_error": 0.0015869140625,
       "source_clip": "running"
+    },
+    {
+      "clip": "village_walk",
+      "source": "Walking.fbx",
+      "frames": [
+        1,
+        58
+      ],
+      "fps": 60.0,
+      "duration": 0.95,
+      "planar_travel_m": 1.6203240657182538,
+      "nominal_speed_mps": 1.7056042797034252,
+      "root_motion": "linear_planar_drift_removed"
+    },
+    {
+      "clip": "village_talk",
+      "source": "Talking.fbx",
+      "frames": [
+        1,
+        356
+      ],
+      "fps": 60.0,
+      "duration": 5.916666666666667,
+      "planar_travel_m": 2.394653177045115e-07,
+      "nominal_speed_mps": 4.047301144301603e-08,
+      "root_motion": "linear_planar_drift_removed"
     }
   ]
 }

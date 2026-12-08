@@ -92,6 +92,40 @@ fn solve(nav: &mut Navigation, world: &World, profile: MovementProfile) -> Agent
     panic!("bounded domain search did not finish");
 }
 #[test]
+fn temporary_blockers_consume_the_same_budget_and_never_publish_a_relaxed_route() {
+    let (world, mut nav, profile) = fixture();
+    let mut items = world.items().to_vec();
+    for i in 0..3 {
+        items.push(Item {
+            id: 3 + i,
+            character_body: Some(profile.shape(Action::Crouch)),
+            transform: Transform::new(Vec3::new(4., i as f32, 0.), Vec3::new(1., 1., 1.), 0.)
+                .unwrap(),
+            ..Default::default()
+        });
+    }
+    let occupied = World::new(world.space().clone(), items);
+    let start = Vec3::new(1., 1., 0.);
+    let mut agent = Agent::for_actor(99, profile, Vec3::new(7., 1., 0.)).unwrap();
+    for _ in 0..512 {
+        let before = nav.stats().expanded;
+        assert!(nav.advance(&occupied, &mut agent, start, 1).is_none());
+        assert!(nav.stats().expanded - before <= 1);
+        if agent.status() != Status::Planning {
+            break;
+        }
+    }
+    assert_eq!(agent.status(), Status::Blocked);
+    assert!(agent.route().is_none());
+    agent.retry();
+    nav.advance(&occupied, &mut agent, start, 4096);
+    assert_eq!(agent.status(), Status::Blocked);
+    agent.retry();
+    nav.advance(&world, &mut agent, start, 4096);
+    assert_eq!(agent.status(), Status::Following);
+}
+
+#[test]
 fn short_and_tall_agents_share_geometry_not_unsafe_clearance_answers() {
     let (world, mut nav, profile) = fixture();
     let tall = solve(&mut nav, &world, profile);

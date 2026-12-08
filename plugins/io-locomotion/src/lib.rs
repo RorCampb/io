@@ -1,4 +1,10 @@
 #![forbid(unsafe_code)]
+#![deny(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    clippy::disallowed_macros
+)]
+#![cfg_attr(test, allow(clippy::disallowed_types, clippy::disallowed_methods))]
 //! Optional upright-body locomotion plugin. Core traversal never depends on this crate.
 mod animation;
 pub mod athletics;

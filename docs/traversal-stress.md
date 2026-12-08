@@ -210,7 +210,7 @@ records the improvement from eliminating repeated support work. The initial base
 above is retained as historical data, not the current implementation's performance.
 
 The worker queue stays bounded at 32 outstanding jobs while Items and registered
-NPCs may exceed that count. Full-queue admission is deferred before snapshot copying.
+NPCs may exceed that count. When the queue is full, jobs wait for admission before retaining a shared world version.
 The existing round-robin admission still adds population-dependent startup latency.
 
 The surface provider still invalidates its scenery cache against a global geometry

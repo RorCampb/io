@@ -31,6 +31,17 @@ fn ground() -> Item {
 fn world(items: Vec<Item>) -> World {
     World::try_new(Space::new(Vec3::new(1000., 1000., 1000.)), items).unwrap()
 }
+
+#[test]
+fn unchanged_static_bodies_keep_their_shared_page() {
+    let mut w = world(vec![ground()]);
+    w.simulate(&[0], 1. / 144.);
+    let frozen = w.snapshot();
+    for _ in 0..4 {
+        w.simulate(&[0], 1. / 144.);
+        assert!(std::ptr::eq(&frozen.items()[0], &w.items()[0]));
+    }
+}
 fn advance(world: &mut World, ticks: usize) {
     for _ in 0..ticks {
         world.simulate(&[], 1. / 60.);
@@ -182,7 +193,7 @@ fn four_box_stack_remains_standing() {
     }
     let mut w = world(items);
     advance(&mut w, 600);
-    for (i, item) in w.items()[1..].iter().enumerate() {
+    for (i, item) in w.items().iter().skip(1).enumerate() {
         assert!(
             (item.transform.anchor.z - (i as f32 + 0.5)).abs() < 0.15,
             "box {i}: {:?}",
@@ -395,7 +406,7 @@ fn settled_islands_sleep_and_impulses_wake_only_the_connected_pile() {
     assert_eq!(w.physics_stats().awake, 3);
     assert_eq!(w.physics_stats().sleeping, 3);
     assert_eq!(w.physics_stats().woken, 2);
-    assert_eq!(&w.items()[4..], &saved[4..]);
+    assert!(w.items().iter().skip(4).eq(&saved[4..]));
 }
 
 #[test]
@@ -417,7 +428,7 @@ fn collision_wakes_a_sleeping_chain_before_the_same_substep_solve() {
     for _ in 0..60 {
         advance(&mut w, 1);
         if w.physics_stats().woken >= 3 {
-            assert!(w.items()[1..4].iter().all(|i| !i
+            assert!(w.items().iter().skip(1).take(3).all(|i| !i
                 .physics_body
                 .as_ref()
                 .unwrap()
@@ -533,7 +544,7 @@ fn tgs_six_high_stack_reuses_anchors_and_preserves_support() {
         reuse += w.physics_stats().reused_contact_points;
     }
     assert!(reuse > 0);
-    for (i, item) in w.items()[1..].iter().enumerate() {
+    for (i, item) in w.items().iter().skip(1).enumerate() {
         assert!(
             (item.transform.anchor.z - (i as f32 + 0.5)).abs() < 0.1,
             "{i}: {:?}",
@@ -641,7 +652,7 @@ fn warm_start_keeps_a_six_high_stack_stable_at_four_iterations_without_sleep() {
     }
     assert!(hits > 0);
     assert_eq!(w.physics_stats().sleeping, 0);
-    for (i, item) in w.items()[1..].iter().enumerate() {
+    for (i, item) in w.items().iter().skip(1).enumerate() {
         assert!((item.transform.anchor.z - (i as f32 + 0.5)).abs() < 0.1);
         assert!(
             item.transform.anchor.x.abs() < 0.1 && item.transform.anchor.y.abs() < 0.1,

@@ -49,8 +49,10 @@ fn fixture() -> (World, Game) {
         debug_routes: false,
         barrier_cycle: None,
         barrier_cycles: vec![],
+        village_life: None,
         battle: None,
         combat: None,
+        lighting: None,
         locomotion: Locomotion {
             walk_speed: 2.1,
             crouch_speed: 0.95,
@@ -93,7 +95,7 @@ fn ticks(w: &mut World, g: &mut Game, n: usize) {
 
 fn attention_route_fixture(threshold: f32) -> (World, Game) {
     let (old, base) = fixture();
-    let mut items = old.items()[..2].to_vec();
+    let mut items = old.items().iter().take(2).cloned().collect::<Vec<_>>();
     items[0].transform.anchor = Vec3::new(-10., 8., 0.);
     let mut npc = items[0].clone();
     npc.id = 4;
@@ -164,8 +166,10 @@ fn attention_route_fixture(threshold: f32) -> (World, Game) {
         debug_routes: false,
         barrier_cycle: None,
         barrier_cycles: vec![],
+        village_life: None,
         battle: None,
         combat: None,
+        lighting: None,
     };
     let plugin = Traversal::with_npcs(
         definition,
@@ -402,7 +406,7 @@ fn four_occupied_patrol_corners_do_not_form_a_circular_planning_wait() {
         Vec3::new(4., 4., 0.),
         Vec3::new(-4., 4., 0.),
     ];
-    let mut items = old.items()[..2].to_vec();
+    let mut items = old.items().iter().take(2).cloned().collect::<Vec<_>>();
     for (i, position) in corners.iter().enumerate() {
         let mut item = old.item(4).unwrap().clone();
         item.id = 4 + i as u64;
@@ -590,4 +594,35 @@ fn moving_fixture_stops_before_crossing_a_character() {
         w.item(1).unwrap().transform.anchor,
         w.item(1).unwrap().character_body.unwrap()
     ));
+}
+
+#[test]
+fn lighting_module_composes_with_traversal_and_reacts_to_region() {
+    let (mut world, previous) = fixture();
+    let mut traversal = (*previous).clone();
+    let definition = io_lighting::Definition {
+        presets: vec![io_lighting::Preset {
+            id: 7,
+            duration_seconds: 0.5,
+            ambient: [0.1, 0.12, 0.15],
+            sun: io_lighting::Sun {
+                id: 1,
+                direction: [0., 0., 1.],
+                color: [1., 0.8, 0.6],
+                intensity: 0.4,
+            },
+            local_light_scale: 1.,
+        }],
+        regions: vec![io_lighting::Region {
+            min: [-2., -2., -2.], max: [2., 2., 3.], enter: 7, exit: None,
+        }],
+    };
+    traversal.lighting = Some(io_lighting::LightingSystem::new(definition, &world, Some(1)).unwrap());
+    let mut game = Game::register(traversal, &world).unwrap();
+    let start = world.snapshot();
+    for _ in 0..30 { game.step(&mut world, &[], 1. / 60.).unwrap(); }
+    assert!((world.lighting().ambient()[0] - 0.1).abs() < 1e-5);
+    assert_eq!(start.lighting().unwrap().ambient(), [0.3; 3]);
+    game.command(&mut world, Input::Lighting(io_lighting::Command::Trigger(7))).unwrap();
+    assert!(game.command(&mut world, Input::Lighting(io_lighting::Command::Trigger(999))).is_err());
 }

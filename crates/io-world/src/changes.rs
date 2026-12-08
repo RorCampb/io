@@ -1,8 +1,10 @@
 //! Bounded mutation history. Missing history explicitly requires resynchronization.
 use io_types::Bounds;
-use std::collections::VecDeque;
+use std::sync::Arc;
 
 const CAPACITY: usize = 4096;
+// Pages in a ring let retained world versions share the unmodified history.
+const PAGE: usize = 64;
 
 #[derive(Clone, Copy, Debug)]
 pub enum ChangeSource {
@@ -24,7 +26,7 @@ pub struct WorldChange {
 pub struct ChangeLog {
     identity: u64,
     sequence: u64,
-    records: VecDeque<WorldChange>,
+    pages: Vec<Arc<Vec<WorldChange>>>,
 }
 impl Default for ChangeLog {
     fn default() -> Self {
@@ -39,7 +41,7 @@ impl Default for ChangeLog {
         Self {
             identity,
             sequence: 0,
-            records: VecDeque::new(),
+            pages: Vec::new(),
         }
     }
 }
@@ -54,16 +56,13 @@ impl ChangeLog {
     /// None means unavailable history (or a cursor from a newer publication).
     /// Consumers must resample, never treat that as "nothing changed".
     pub fn since(&self, cursor: u64) -> Option<impl Iterator<Item = &WorldChange>> {
-        if cursor > self.sequence
-            || self
-                .records
-                .front()
-                .is_some_and(|first| cursor < first.sequence - 1)
-        {
+        if cursor > self.sequence || self.sequence - cursor > CAPACITY as u64 {
             return None;
         }
-        let skip = self.records.len() - (self.sequence - cursor) as usize;
-        Some(self.records.range(skip..))
+        Some((cursor..self.sequence).map(move |offset| {
+            let slot = offset as usize % CAPACITY;
+            &self.pages[slot / PAGE][slot % PAGE]
+        }))
     }
     pub(crate) fn record(
         &mut self,
@@ -76,22 +75,55 @@ impl ChangeLog {
             .sequence
             .checked_add(1)
             .expect("world change sequence exhausted");
-        if self.records.len() == CAPACITY {
-            self.records.pop_front();
+        let slot = (self.sequence - 1) as usize % CAPACITY;
+        if slot / PAGE == self.pages.len() {
+            self.pages.push(Arc::new(Vec::with_capacity(PAGE)));
         }
-        self.records.push_back(WorldChange {
+        let page = Arc::make_mut(&mut self.pages[slot / PAGE]);
+        let change = WorldChange {
             sequence: self.sequence,
             source,
             before,
             after,
             occlusion,
-        });
+        };
+        if slot % PAGE == page.len() {
+            page.push(change);
+        } else {
+            page[slot % PAGE] = change;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retained_history_stays_ordered_across_page_and_ring_boundaries() {
+        let mut log = ChangeLog::default();
+        for i in 0..CAPACITY {
+            log.record(ChangeSource::Item(i as u64), None, None, false);
+        }
+        let frozen = log.clone();
+        for _ in 0..PAGE + 1 {
+            log.record(ChangeSource::Terrain, None, None, true);
+        }
+        assert!(Arc::ptr_eq(&frozen.pages[2], &log.pages[2]));
+        assert!(!Arc::ptr_eq(&frozen.pages[0], &log.pages[0]));
+        assert!(frozen
+            .since(0)
+            .unwrap()
+            .map(|c| c.sequence)
+            .eq(1..=CAPACITY as u64));
+        let oldest = (PAGE + 1) as u64;
+        assert!(log.since(oldest - 1).is_none());
+        assert!(log
+            .since(oldest)
+            .unwrap()
+            .map(|c| c.sequence)
+            .eq(oldest + 1..=log.cursor()));
+    }
+
     #[test]
     fn overflow_and_future_cursors_require_resampling() {
         let mut log = ChangeLog::default();

@@ -1,0 +1,210 @@
+{
+  "format": "io.asset-package",
+  "version": 1,
+  "name": "stone",
+  "coordinates": {
+    "units": "meters",
+    "up_axis": "+Y",
+    "handedness": "right",
+    "origin": "authored"
+  },
+  "requires": [
+    "opaque_materials"
+  ],
+  "appearances": [
+    {
+      "name": "column-square",
+      "base_asset": "column-square",
+      "lods": [
+        {
+          "asset": "column-square",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "column-tapered",
+      "base_asset": "column-tapered",
+      "lods": [
+        {
+          "asset": "column-tapered",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "column-octagonal",
+      "base_asset": "column-octagonal",
+      "lods": [
+        {
+          "asset": "column-octagonal",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "column-round",
+      "base_asset": "column-round",
+      "lods": [
+        {
+          "asset": "column-round",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "column-stepped",
+      "base_asset": "column-stepped",
+      "lods": [
+        {
+          "asset": "column-stepped",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "arch-round",
+      "base_asset": "arch-round",
+      "lods": [
+        {
+          "asset": "arch-round",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "arch-pointed",
+      "base_asset": "arch-pointed",
+      "lods": [
+        {
+          "asset": "arch-pointed",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "arch-segmental",
+      "base_asset": "arch-segmental",
+      "lods": [
+        {
+          "asset": "arch-segmental",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "arch-angled",
+      "base_asset": "arch-angled",
+      "lods": [
+        {
+          "asset": "arch-angled",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "arch-corbel",
+      "base_asset": "arch-corbel",
+      "lods": [
+        {
+          "asset": "arch-corbel",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "wall-large-block",
+      "base_asset": "wall-large-block",
+      "lods": [
+        {
+          "asset": "wall-large-block",
+          "min_screen_pixels": 0
+        }
+      ]
+    },
+    {
+      "name": "wall-brick",
+      "base_asset": "wall-brick",
+      "lods": [
+        {
+          "asset": "wall-brick",
+          "min_screen_pixels": 0
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "name": "column-square",
+      "file": "column-square.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "column-tapered",
+      "file": "column-tapered.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "column-octagonal",
+      "file": "column-octagonal.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "column-round",
+      "file": "column-round.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "column-stepped",
+      "file": "column-stepped.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "arch-round",
+      "file": "arch-round.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "arch-pointed",
+      "file": "arch-pointed.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "arch-segmental",
+      "file": "arch-segmental.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "arch-angled",
+      "file": "arch-angled.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "arch-corbel",
+      "file": "arch-corbel.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "wall-large-block",
+      "file": "wall-large-block.gltf",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "wall-brick",
+      "file": "wall-brick.gltf",
+      "kind": "static",
+      "clips": []
+    }
+  ]
+}

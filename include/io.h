@@ -3,6 +3,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Keep the Rust shadow projection's texel snapping in sync with this size. */
+#define IO_DIRECTIONAL_SHADOW_MAP_SIZE 2048
+
 typedef struct IoEditorView {
     uint32_t enabled,playing,dirty,preview,selected,count,trajectory,envelope,portal;
     char names[8][64];float values[16];char status[160],path[256];
@@ -10,6 +13,18 @@ typedef struct IoEditorView {
 #include <stdbool.h>
 
 typedef struct IoApp IoApp;
+typedef struct IoWorkbenchView {
+    uint32_t enabled,category,selected,count,dirty,preview,port,field_count;
+    char names[8][64],labels[16][32];float values[16];
+    char selected_name[64],status[160],path[256];
+} IoWorkbenchView;
+bool io_app_workbench_enable(IoApp *app,uint16_t port);
+bool io_app_workbench_poll(IoApp *app);
+bool io_app_workbench_view(const IoApp *app,IoWorkbenchView *out);
+bool io_app_workbench_mode(IoApp *app,uint32_t category);
+bool io_app_workbench_select(IoApp *app,uint32_t index);
+bool io_app_workbench_edit(IoApp *app,uint32_t field,float value);
+bool io_app_workbench_action(IoApp *app,uint32_t action);
 bool io_app_editor_enable(IoApp *app);
 bool io_app_editor_command(IoApp *app,uint32_t kind,uint32_t index,uint32_t field,float value);
 bool io_app_editor_view(const IoApp *app,IoEditorView *out);
@@ -43,6 +58,22 @@ typedef struct IoRenderProposal {
     uint64_t item_id,version;
     uint32_t model_id;
 } IoRenderProposal;
+/* Four RGBA32F texels: direction_type.w is 0 directional, 1 point, 2 spot, 3 ambient box.
+   A final point light with positive cone.w also emits a soft palm glow of that strength.
+   For boxes, position_range stores center and bounding radius, direction_type.xyz
+   and cone.w store inverse rotation, cone.xyz half extents, color_intensity.w fade. */
+typedef struct IoLight {
+    float position_range[4],direction_type[4],color_intensity[4],cone[4];
+} IoLight;
+typedef struct IoInstancePatch {
+    size_t first, count;
+} IoInstancePatch;
+/* The complete arrays remain available. Apply these ranges only to the given
+   world and base serial. A zero base or a missed frame requires a full upload. */
+typedef struct IoInstanceUpdates {
+    uint64_t world, base_serial;
+    IoInstancePatch main, shadow;
+} IoInstanceUpdates;
 typedef struct IoFrame {
     const IoInstance *instances;
     size_t instance_count;
@@ -59,6 +90,24 @@ typedef struct IoFrame {
     size_t texture_demand_count;
     uint64_t ledger_source; /* World identity; zero disables incremental rendering. */
     const IoRenderProposal *proposals; /* One per instance; same model-grouped order. */
+    const IoLight *lights;
+    size_t light_count;
+    const uint32_t *light_tiles;
+    size_t light_tile_words;
+    uint32_t light_tile_columns,light_tile_rows;
+    float light_viewport[2];
+    const float *grass_grid; /* RGBA32F headers and moving-item influences. */
+    size_t grass_grid_count;
+    float grass_grid_mapping[4]; /* world origin x/y, cell size, side length */
+    float ambient_light[3];
+    float lighting_view_target[3],lighting_view_forward_convergence[4];
+    const IoInstance *shadow_instances;
+    size_t shadow_instance_count;
+    const float *shadow_joint_matrices;
+    size_t shadow_joint_count;
+    float shadow_clip_from_world[16];
+    int32_t shadow_light_index; /* -1 when no directional shadow is requested. */
+    IoInstanceUpdates instance_updates;
 } IoFrame;
 typedef struct IoModel {
     const IoVertex *vertices;
@@ -68,6 +117,7 @@ typedef struct IoModel {
     uint32_t topology;
     const struct IoMaterialPart *parts;
     size_t part_count;
+    uint32_t vegetation;
 } IoModel;
 /* Texture IDs are shared across models; zero denotes no texture. */
 typedef struct IoMaterialPart {
@@ -94,6 +144,14 @@ typedef struct IoDamageText { float x,y,alpha;uint32_t amount; } IoDamageText;
 typedef struct IoProjectileView { IoVec3 position;float radius; } IoProjectileView;
 /* Read-only, screen-projected object gauges. Coordinates are logical window pixels. */
 typedef struct IoWorldMeter { float x,y,value,width,color[3];char label[24]; } IoWorldMeter;
+typedef struct IoWorldCaption {
+    float x,y;
+    uint32_t speaking;
+    char title[32],text[48];
+} IoWorldCaption;
+/* Input routing needs just these flags, without building projected HUD data. */
+typedef struct IoControlState { uint32_t enabled,free_movement,pointer_aim; } IoControlState;
+IoControlState io_app_control_state(const IoApp *app);
 typedef struct IoGameView {
     uint64_t selected_item;
     uint32_t enabled,free_movement,line_count,damage_count;
@@ -104,13 +162,15 @@ typedef struct IoGameView {
     IoProjectileView projectiles[4];
     uint32_t meter_count,pointer_aim;
     IoWorldMeter meters[1024];
+    uint32_t caption_count;
+    IoWorldCaption captions[8];
 } IoGameView;
 typedef struct IoGameAction { uint32_t kind,slot; float x,y; } IoGameAction;
 /* Owned UI copy; no borrowed strings. Null clears output and returns false. */
 bool io_app_game_view(const IoApp *app,IoGameView *out);
 /* 1 start, 2 screen move(x,y), 3 select ability(slot), 4 pass, 5 target, 6 player,
    7 click target(logical x,y), 8 orbit, 9 talk, 10 recruit, 11 map toggle.
-   Traversal mode: 4 jump, 12 held crouch (slot=0/1). Other modes ignore crouch.
+   Traversal mode: 4 jump, 12 held crouch (slot=0/1), 13 palm light if enabled or room camera.
    Weapon playground: 14 held left-button attack, 16 held right-button rotation
    (slot=0/1), 5 blade trace toggle.
    15 normalized pointer aim (x,y in [-1,1], right/down positive; slot=0 clears).

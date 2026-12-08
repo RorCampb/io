@@ -59,8 +59,8 @@ been generated for this relatively detailed model.
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 \
   --python tools/import_mixamo.py -- \
-  --source "/Users/rorycampbell/Downloads/Action Adventure Pack" \
-  --extra-fbx "/Users/rorycampbell/Downloads/Body Block.fbx" "/Users/rorycampbell/Downloads/Punching.fbx" \
+  --source "$HOME/Downloads/Action Adventure Pack" \
+  --extra-fbx "$HOME/Downloads/Body Block.fbx" "$HOME/Downloads/Punching.fbx" \
   --match-namespaces --retarget body_block punching \
   --clip-speed body_block=1.2 --clip-speed punching=1.2 \
   --preview-clips body_block punching --overwrite
@@ -78,9 +78,16 @@ keep hand-edited Blender work at another path. The importer will reject textured
 or transparent character materials instead of silently discarding them. The engine
 package validator remains the final authority on supported exported material data.
 
+## Village walk and conversation
+
+The [Village Life](village-life.md) scene uses the additional in-place clip
+`village_walk`. Preview it with `./build/release/io --scene assets/action-adventure/clips/village_walk.json`.
+Preview the social gesture with `./build/release/io --scene assets/action-adventure/clips/village_talk.json`.
+After rebuilding the base package, follow both import steps in the scene guide.
+
 ## Punch and Block Placeholders
 
-The package now includes `body_block` and `punching` (26 clips total). Preview both:
+Preview `body_block` and `punching` together with this command.
 
 ```sh
 ./build/release/io --scene assets/action-adventure/combat-preview.json
@@ -113,13 +120,13 @@ To rebuild the generated package from the same local sources:
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 \
   --python tools/import_mixamo.py -- \
-  --source "/Users/rorycampbell/Downloads/Action Adventure Pack" \
+  --source "$HOME/Downloads/Action Adventure Pack" \
   --output assets/weapon-animations \
-  --extra-fbx "/Users/rorycampbell/Downloads/Body Block.fbx" \
-    "/Users/rorycampbell/Downloads/Punching.fbx" \
-    "/Users/rorycampbell/Downloads/2hand Idle.fbx" \
-    "/Users/rorycampbell/Downloads/Stable Sword Inward Slash.fbx" \
-    "/Users/rorycampbell/Downloads/Stable Sword Outward Slash.fbx" \
+  --extra-fbx "$HOME/Downloads/Body Block.fbx" \
+    "$HOME/Downloads/Punching.fbx" \
+    "$HOME/Downloads/2hand Idle.fbx" \
+    "$HOME/Downloads/Stable Sword Inward Slash.fbx" \
+    "$HOME/Downloads/Stable Sword Outward Slash.fbx" \
   --match-namespaces \
   --retarget body_block punching 2hand_idle stable_sword_inward_slash stable_sword_outward_slash \
   --preview-clips 2hand_idle stable_sword_inward_slash stable_sword_outward_slash \

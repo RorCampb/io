@@ -136,9 +136,7 @@ impl Steering for AccelerationSteering {
             || !input.current_velocity.finite()
             || !input.max_speed.is_finite()
             || !(0.1..=12.).contains(&input.max_speed)
-            || !input.seconds.is_finite()
-            || !(0. ..=0.25).contains(&input.seconds)
-            || input.seconds == 0.
+            || !io_game::Tick::is_valid_duration(input.seconds)
         {
             return Err(Error::InvalidInput);
         }

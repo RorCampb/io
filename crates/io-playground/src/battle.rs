@@ -10,6 +10,7 @@ use io_types::{MessageId, Vec3};
 use io_world::{character_fits, character_support, sight_segment_clear, SupportProbe, WorldView};
 use serde::Deserialize;
 use std::collections::{BTreeMap, VecDeque};
+mod decisions;
 mod dodge;
 use dodge::Attack;
 pub use dodge::{
@@ -146,7 +147,7 @@ struct Member {
     phase: BattlePhase,
     observations: ObservationMemory<Fact, Knowledge>,
     preparing_until: f64,
-    next_decision: f64,
+    tactics: decisions::Tactics,
     next_report: f64,
     goal: Option<NavigationGoal>,
     home: Vec3,
@@ -214,6 +215,7 @@ impl Battle {
         )
         .unwrap();
         let mut members = Vec::new();
+        let tactics = decisions::Tactics::new(settings.decision_seconds)?;
         for m in &settings.members {
             let (_, actor, home) = bindings
                 .iter()
@@ -235,7 +237,7 @@ impl Battle {
                 )
                 .unwrap(),
                 preparing_until: 0.,
-                next_decision: 0.,
+                tactics: tactics.clone(),
                 next_report: 0.,
                 goal: None,
                 home: *home,
@@ -276,13 +278,16 @@ impl Battle {
     pub fn reports(&self) -> u64 {
         self.reports
     }
+    pub fn engaged(&self, actor: u64) -> bool {
+        self.members.iter().any(|m| m.actor == actor && m.phase != BattlePhase::Idle)
+    }
     pub fn controls(&self, actor: u64) -> bool {
         self.members.iter().any(|m| m.actor == actor)
     }
     pub fn suspend_goal(&mut self, actor: u64) {
         if let Some(member) = self.members.iter_mut().find(|m| m.actor == actor) {
             member.goal = None;
-            member.next_decision = 0.;
+            member.tactics.reset();
         }
     }
     pub fn notice_hit(&mut self, actor: u64, attacker: u64, world: &dyn WorldView) -> Result<(), Error> {
@@ -353,11 +358,11 @@ impl Battle {
         self.settings.dodge.map(|_| self.dodge_stats)
     }
 
-    fn update_dodges(
+    fn observe_dodges(
         &mut self,
         world: &dyn WorldView,
         tracks: &[ObservationTrack],
-        movement: &mut TraversalService,
+        movement: &TraversalService,
     ) -> Result<BTreeMap<u64, Option<NavigationGoal>>, Error> {
         let mut decisions = BTreeMap::new();
         let Some(settings) = self.settings.dodge else {
@@ -411,8 +416,6 @@ impl Battle {
                 }
                 continue;
             }
-            let actor = world.item(member.actor).ok_or(Error::InvalidWorld)?;
-            let body = actor.character_body.ok_or(Error::InvalidWorld)?;
             if attack.reaction == DodgeReaction::Unnoticed && self.seconds < attack.deadline {
                 let noticed = tracks.iter().any(|t| {
                     t.observer() == member.actor
@@ -462,46 +465,50 @@ impl Battle {
                     attack.react_at = self.seconds + f64::from(settings.reaction_seconds);
                 }
             }
-            if attack.reaction != DodgeReaction::Waiting {
-                continue;
-            }
-            if self.seconds >= attack.deadline {
+            if attack.reaction == DodgeReaction::Waiting && self.seconds >= attack.deadline {
                 attack.reaction = DodgeReaction::TooLate;
-                continue;
-            }
-            if self.seconds < attack.react_at {
-                continue;
-            }
-            member.dodge_ready_at = self.seconds + f64::from(settings.cooldown_seconds);
-            self.dodge_stats.attempts += 1;
-            let approach = attack.threat.impact - attack.threat.origin;
-            let length = approach.x.hypot(approach.y);
-            let side = if length > 0.001 {
-                Vec3::new(-approach.y / length, approach.x / length, 0.)
-            } else {
-                Vec3::new(1., 0., 0.)
-            };
-            attack.reaction = DodgeReaction::NoSpace;
-            for direction in [side, side.scaled(-1.)] {
-                let walk = io_world::walk_character(
-                    world,
-                    Some(member.actor),
-                    actor.transform.anchor,
-                    direction.scaled(settings.distance),
-                    body,
-                )
-                .map_err(|_| Error::InvalidWorld)?;
-                if walk.reached
-                    && !attack.threat.intersects(walk.position, body)
-                    && movement.evade(member.actor, walk.position, settings.action_seconds, world)
-                {
-                    attack.reaction = DodgeReaction::Dodging;
-                    break;
-                }
             }
         }
         Ok(decisions)
     }
+
+    fn execute_dodge(
+        attack: &mut Attack,
+        member: &Member,
+        settings: DodgeSettings,
+        world: &dyn WorldView,
+        movement: &mut TraversalService,
+    ) -> Result<(), Error> {
+        let actor = world.item(member.actor).ok_or(Error::InvalidWorld)?;
+        let body = actor.character_body.ok_or(Error::InvalidWorld)?;
+        let approach = attack.threat.impact - attack.threat.origin;
+        let length = approach.x.hypot(approach.y);
+        let side = if length > 0.001 {
+            Vec3::new(-approach.y / length, approach.x / length, 0.)
+        } else {
+            Vec3::new(1., 0., 0.)
+        };
+        attack.reaction = DodgeReaction::NoSpace;
+        for direction in [side, side.scaled(-1.)] {
+            let walk = io_world::walk_character(
+                world,
+                Some(member.actor),
+                actor.transform.anchor,
+                direction.scaled(settings.distance),
+                body,
+            )
+            .map_err(|_| Error::InvalidWorld)?;
+            if walk.reached
+                && !attack.threat.intersects(walk.position, body)
+                && movement.evade(member.actor, walk.position, settings.action_seconds, world)
+            {
+                attack.reaction = DodgeReaction::Dodging;
+                break;
+            }
+        }
+        Ok(())
+    }
+
     /// Resolve after movement using the actual body, not the reaction roll or requested goal.
     pub fn resolve_attacks(&mut self, world: &dyn WorldView) -> Result<(), Error> {
         for attack in &mut self.attacks {
@@ -602,11 +609,32 @@ impl Battle {
         self.tick = self.tick.checked_add(1).ok_or(Error::InvalidInput)?;
         self.receive()?;
         let mut outgoing = Vec::new();
-        let mut decisions = self.update_dodges(world, tracks, movement)?;
+        let mut decisions = self.observe_dodges(world, tracks, movement)?;
         let settings = &self.settings;
         for (index, m) in self.members.iter_mut().enumerate() {
             if world.item(m.actor).and_then(|i| i.durability.as_ref()).is_some_and(|h| h.current() == 0) { continue; }
-            if self.settings.dodge_drill.is_some() || movement.local_action_active(m.actor) {
+            let due = self.attacks.iter_mut().find(|a| {
+                a.threat.target == m.actor
+                    && a.outcome == DodgeOutcome::Pending
+                    && a.reaction == DodgeReaction::Waiting
+                    && self.seconds >= a.react_at
+            });
+            match decisions::motion(movement.local_action_active(m.actor), due.is_some()) {
+                decisions::Motion::ContinueLocal => continue,
+                decisions::Motion::Evade => {
+                    let attack = due.ok_or(Error::InvalidWorld)?;
+                    let dodge = settings.dodge.ok_or(Error::InvalidWorld)?;
+                    m.dodge_ready_at = self.seconds + f64::from(dodge.cooldown_seconds);
+                    self.dodge_stats.attempts += 1;
+                    Self::execute_dodge(attack, m, dodge, world, movement)?;
+                    if attack.reaction == DodgeReaction::Dodging {
+                        decisions.remove(&m.actor);
+                        continue;
+                    }
+                }
+                decisions::Motion::Tactics => {}
+            }
+            if settings.dodge_drill.is_some() {
                 continue;
             }
             let feedback = movement.actor(m.actor).ok_or(Error::InvalidWorld)?;
@@ -667,22 +695,27 @@ impl Battle {
             if m.phase == BattlePhase::Idle {
                 m.phase = BattlePhase::Preparing;
                 m.preparing_until = self.seconds + f64::from(settings.preparation_seconds);
-                m.next_decision = m.preparing_until;
+                m.tactics.reset();
                 decisions.insert(m.actor, None);
             }
             if self.seconds < m.preparing_until {
                 continue;
             }
-            let stale = self.seconds - seen_at > 1.5;
-            if stale {
-                m.phase = BattlePhase::Searching;
-            } else if m.phase != BattlePhase::Engaged || direct.is_none() {
-                m.phase = BattlePhase::Pursuing;
-            }
-            if self.seconds < m.next_decision {
+            let (phase, refresh) = m.tactics.decide(
+                self.seconds, seen_at, direct.is_some(), m.phase,
+                || {
+                    let reach = match m.role {
+                        BattleRole::Melee => settings.melee_distance + 0.4,
+                        BattleRole::Ranged => settings.ranged_distance + 2.,
+                    };
+                    distance(position, seen_position) <= reach
+                        && m.goal.is_some_and(|g| distance(position, goal_position(g)) < 0.8)
+                },
+            );
+            m.phase = phase;
+            if !refresh {
                 continue;
             }
-            m.next_decision = self.seconds + f64::from(settings.decision_seconds);
             let blocked = matches!(
                 feedback.status,
                 NavigationStatus::Blocked
@@ -690,17 +723,6 @@ impl Battle {
                     | NavigationStatus::Failed
             );
             let goal = choose_goal(world, m, index, seen_position, settings, blocked);
-            if direct.is_some()
-                && distance(position, seen_position)
-                    <= match m.role {
-                        BattleRole::Melee => settings.melee_distance + 0.4,
-                        BattleRole::Ranged => settings.ranged_distance + 2.,
-                    }
-                && m.goal
-                    .is_some_and(|g| distance(position, goal_position(g)) < 0.8)
-            {
-                m.phase = BattlePhase::Engaged;
-            }
             // Keep a useful route while planning. Meaningful displacement or failure permits a replacement.
             let changed = m
                 .goal

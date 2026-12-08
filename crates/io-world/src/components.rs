@@ -88,10 +88,18 @@ impl Transform {
         } else {
             1.
         };
-        (
-            self.previous_anchor.scaled(1. - alpha) + self.anchor.scaled(alpha),
-            self.previous_rotation.interpolate(self.rotation, alpha),
-        )
+        // Blending equal positions can round to a different camera pivot.
+        let anchor = if self.previous_anchor == self.anchor {
+            self.anchor
+        } else {
+            self.previous_anchor.scaled(1. - alpha) + self.anchor.scaled(alpha)
+        };
+        let rotation = if self.previous_rotation == self.rotation {
+            self.rotation
+        } else {
+            self.previous_rotation.interpolate(self.rotation, alpha)
+        };
+        (anchor, rotation)
     }
     pub fn matrix(&self, anchor: Vec3, rotation: Rotation) -> [f32; 16] {
         let x = rotation.rotate(Vec3::new(self.size.x, 0., 0.));

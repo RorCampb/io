@@ -15,6 +15,17 @@ pub struct PluginInfo {
     pub id: &'static str,
     pub version: u32,
 }
+impl PluginInfo {
+    pub const API_VERSION: u32 = 1;
+
+    /// Declare a plugin built against this version of the framework.
+    pub const fn new(id: &'static str) -> Self {
+        Self {
+            id,
+            version: Self::API_VERSION,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameworkError {
@@ -28,6 +39,12 @@ pub struct Tick {
     seconds: f32,
 }
 impl Tick {
+    /// Composed services can check raw durations without minting a host tick.
+    pub fn is_valid_duration(seconds: impl Into<f64>) -> bool {
+        let seconds = seconds.into();
+        seconds > 0. && seconds <= f64::from(io_world::MAX_PHYSICS_STEP_SECONDS)
+    }
+
     pub fn seconds(self) -> f32 {
         self.seconds
     }
@@ -48,6 +65,10 @@ pub struct PluginEvent<E> {
 }
 
 impl<E> PluginWorld<'_, E> {
+    /// Publish validated lighting without giving a plugin mutable world access.
+    pub fn set_lighting(&mut self, lighting: io_world::Lighting) {
+        self.world.set_lighting(lighting);
+    }
     pub fn unbind_joint_attachment(&mut self, child: u64) -> bool {
         self.world.unbind_joint_attachment(child)
     }
@@ -168,6 +189,10 @@ impl<E> PluginWorld<'_, E> {
 }
 
 impl<E> WorldView for PluginWorld<'_, E> {
+    fn lighting(&self) -> Option<&io_world::Lighting> { Some(self.world.lighting()) }
+    fn query_lights(&self, center: Vec3, radius: f32) -> Vec<usize> {
+        self.world.lighting().query(center, radius)
+    }
     fn pose(&self, item: u64) -> Option<&io_world::PosePublication> {
         self.world.pose(item)
     }
@@ -192,7 +217,7 @@ impl<E> WorldView for PluginWorld<'_, E> {
     fn space(&self) -> &Space {
         self.world.space()
     }
-    fn items(&self) -> &[Item] {
+    fn items(&self) -> &io_world::ItemStore {
         self.world.items()
     }
     fn item(&self, id: u64) -> Option<&Item> {
@@ -200,6 +225,9 @@ impl<E> WorldView for PluginWorld<'_, E> {
     }
     fn query(&self, center: Vec3, radius: f32) -> Vec<usize> {
         self.world.query(center, radius)
+    }
+    fn query_physical(&self, center: Vec3, radius: f32) -> Vec<usize> {
+        self.world.query_physical(center, radius)
     }
     fn revision(&self) -> u64 {
         self.world.revision()
@@ -276,7 +304,7 @@ impl<P: GamePlugin> Deref for Session<P> {
 impl<P: GamePlugin> Session<P> {
     fn validate_info(plugin: &P) -> Result<(), P::Error> {
         let info = plugin.info();
-        if info.version != 1
+        if info.version != PluginInfo::API_VERSION
             || info.id.is_empty()
             || info.id.len() > 64
             || !info
@@ -318,7 +346,7 @@ impl<P: GamePlugin> Session<P> {
         )
     }
     pub fn step(&mut self, world: &mut World, active: &[usize], dt: f32) -> Result<(), P::Error> {
-        if !dt.is_finite() || dt <= 0. || dt > 0.25 {
+        if !Tick::is_valid_duration(dt) {
             return Err(FrameworkError::InvalidTimestep.into());
         }
         Self::validate_info(&self.plugin)?;
@@ -341,6 +369,7 @@ impl<P: GamePlugin> Session<P> {
         }
         selected.sort_unstable();
         selected.dedup();
+        let tick = Tick { seconds: dt };
         self.plugin.before_step(
             &mut PluginWorld {
                 world,
@@ -348,7 +377,7 @@ impl<P: GamePlugin> Session<P> {
                 sequence: &mut self.sequence,
                 dropped: &mut self.dropped,
             },
-            Tick { seconds: dt },
+            tick,
         )?;
         let mut result = Ok(());
         world.simulate_with(&selected, dt, |world| {
@@ -359,7 +388,7 @@ impl<P: GamePlugin> Session<P> {
                     sequence: &mut self.sequence,
                     dropped: &mut self.dropped,
                 },
-                Tick { seconds: dt },
+                tick,
             );
         });
         result

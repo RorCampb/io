@@ -111,7 +111,7 @@ fn npc_meters_project_world_width_and_shrink_with_zoom() {
     camera.set_zoom(1.);
     let mut state = crate::app::App::with_world(world, camera, None, library);
     state.set_test_game(game);
-    let mut app = crate::IoApp { state };
+    let mut app = crate::IoApp { state, workbench: None };
     let mut view = std::mem::MaybeUninit::<crate::IoGameView>::uninit();
     assert!(unsafe { crate::io_app_game_view(&app, view.as_mut_ptr()) });
     let before = unsafe { view.assume_init() };

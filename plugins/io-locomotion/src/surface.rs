@@ -560,7 +560,7 @@ impl WorldView for Scenery<'_> {
     fn space(&self) -> &Space {
         self.0.space()
     }
-    fn items(&self) -> &[Item] {
+    fn items(&self) -> &io_world::ItemStore {
         self.0.items()
     }
     fn item(&self, id: u64) -> Option<&Item> {
@@ -572,6 +572,10 @@ impl WorldView for Scenery<'_> {
             .into_iter()
             .filter(|&i| self.0.items()[i].character_body.is_none())
             .collect()
+    }
+    fn query_physical(&self, p: Vec3, r: f32) -> Vec<usize> {
+        self.0.query_physical(p, r).into_iter()
+            .filter(|&i| self.0.items()[i].character_body.is_none()).collect()
     }
     fn terrain(&self) -> Option<&io_world::HeightField> {
         self.0.terrain()

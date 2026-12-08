@@ -107,7 +107,7 @@ pub fn surface_candidates(world: &dyn WorldView, query: SurfaceQuery) -> Vec<Sur
             });
         }
     }
-    for index in world.query(start + delta.scaled(0.5), -delta.z * 0.5 + 0.01) {
+    for index in world.query_physical(start + delta.scaled(0.5), -delta.z * 0.5 + 0.01) {
         let item = &world.items()[index];
         if Some(item.id) == query.exclude {
             continue;

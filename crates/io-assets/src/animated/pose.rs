@@ -10,9 +10,6 @@ pub struct PoseWorkspace {
     pub(super) globals: Vec<Mat4>,
     pub(super) locals: Vec<Node>,
     outgoing: Vec<Node>,
-    initial: Vec<Node>,
-    initial_globals: Vec<Mat4>,
-    roots: Vec<usize>,
     joints: Vec<usize>,
     transforms: Vec<[f32; 16]>,
 }
@@ -149,40 +146,32 @@ impl Model {
             globals: vec![Mat4::IDENTITY; self.nodes.len()],
             locals: locals(),
             outgoing: locals(),
-            initial: locals(),
-            initial_globals: vec![Mat4::IDENTITY; self.nodes.len()],
-            roots: self
-                .joints
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| self.joint_parent(*i).is_none())
-                .map(|(_, j)| j.node)
-                .collect(),
             joints: self.joints.iter().map(|j| j.node).collect(),
             transforms: vec![[0.; 16]; self.joints.len()],
         }
     }
 
-    fn controlled_into(
-        &self,
-        sample: PoseSample,
-        nodes: &mut [Node],
-        globals: &mut [Mat4],
-        initial: &mut [Node],
-        initial_globals: &mut [Mat4],
-        roots: &[usize],
-    ) {
+    fn controlled_into(&self, sample: PoseSample, nodes: &mut [Node], globals: &mut [Mat4]) {
         self.sample_locals(nodes, Some(sample.clip), sample.time, sample.looping);
         if sample.root_motion == io_types::RootMotion::Authored {
             return;
         }
+        // The unchecked palette API samples the rest pose for a missing clip.
+        let Some(clip) = self.clips.get(sample.clip) else {
+            return;
+        };
+        let roots = clip.start_root_positions.get_or_init(|| {
+            let start = self.globals_sample(Some(sample.clip), 0., false);
+            self.joints
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| self.joint_parent(*i).is_none())
+                .map(|(_, joint)| (joint.node, start[joint.node].w_axis.truncate()))
+                .collect()
+        });
         self.write_globals(nodes, globals);
-        self.sample_locals(initial, Some(sample.clip), 0., false);
-        self.write_globals(initial, initial_globals);
-        for &node in roots {
-            let mut delta = conversion().transform_vector3(
-                globals[node].w_axis.truncate() - initial_globals[node].w_axis.truncate(),
-            );
+        for &(node, start) in roots {
+            let mut delta = conversion().transform_vector3(globals[node].w_axis.truncate() - start);
             if sample.root_motion == io_types::RootMotion::InPlace {
                 delta.z = 0.;
             }
@@ -209,25 +198,11 @@ impl Model {
         w: &mut PoseWorkspace,
     ) {
         match current {
-            Some(s) => self.controlled_into(
-                s,
-                &mut w.locals,
-                &mut w.globals,
-                &mut w.initial,
-                &mut w.initial_globals,
-                &w.roots,
-            ),
+            Some(s) => self.controlled_into(s, &mut w.locals, &mut w.globals),
             None => self.sample_locals(&mut w.locals, None, 0., false),
         }
         if let Some((source, weight)) = from {
-            self.controlled_into(
-                source,
-                &mut w.outgoing,
-                &mut w.globals,
-                &mut w.initial,
-                &mut w.initial_globals,
-                &w.roots,
-            );
+            self.controlled_into(source, &mut w.outgoing, &mut w.globals);
             for (n, o) in w.locals.iter_mut().zip(&w.outgoing) {
                 let weight = weight.clamp(0., 1.);
                 n.translation = o.translation.lerp(n.translation, weight);

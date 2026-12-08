@@ -23,8 +23,8 @@ python3 tools/benchmark_engine.py --cases static animated moving camera
 The script builds release, generates scene JSON, and starts a fresh native process
 for each repeat. Defaults are 120 warm-up frames, 300 measured frames, three repeats,
 and a 60 FPS target. Simulation advances by 1/60 second per rendered frame, with
-the engine's existing fixed simulation tick. Vsync and the normal idle delay are
-disabled during measurement. Esc cancels measurement. Resizing or minimizing the
+the engine's existing fixed simulation tick. Benchmarks default to uncapped rendering
+and use `--benchmark-vsync` for display pacing. Esc cancels measurement. Resizing or minimizing the
 window invalidates the run. Native GUI access is required.
 
 Override the load ladder to explore a specific boundary:
@@ -91,6 +91,10 @@ selection outlines, and effects. Submitted triangles are counted before GPU
 clipping and culling, not the number that reached rasterization. Stream upload
 bytes count CPU data passed to OpenGL, not driver-internal copies or texture and
 static-model uploads. A cached frame can report zero stream uploads.
+Light upload bytes include the selected lights and screen-tile lists. Shadow
+upload bytes, shadow draw calls, and shadow triangles cover the separate
+directional shadow pass; they are zero when its cached map is reused. Main-pass
+draw calls and triangles do not include shadow-pass geometry.
 With the render ledger, instance upload bytes include changed GPU records and
 the per-frame draw-slot list; buffer capacity includes both ledger buffers.
 See [render ledger](render-ledger.md) for its retention and synchronization rules.
@@ -109,4 +113,95 @@ make release
 
 Benchmark mode sets render/simulation distance to 20,000 units. The scene camera
 still controls viewport culling. This stresses more world activity than the normal
-default distance. Remove `--benchmark-watch` for automated measurement.
+default distance. Pass `--benchmark-scene-distance` to retain the scene's own
+distance when measuring the normal view. Remove `--benchmark-watch` for automated measurement.
+
+For the real worker and display pacing, add `--benchmark-realtime --benchmark-vsync`.
+The report includes sampled worker tick, overrun, snapshot age, simulation and
+snapshot timings. In this mode the worker advances on wall time; the deterministic
+fixed-step field does not describe worker time. `--view-target X Y Z` and
+`--view-orbit YAW PITCH` choose a reproducible camera target and relative orbit
+in degrees. For example:
+
+```sh
+./build/release/io --scene assets/dungeon/hillside-village.json --view-target 205 165 4.5 --view-orbit 0 -25 --benchmark-realtime --benchmark-vsync --benchmark-orbit --benchmark-scene-distance --warmup 1200 --benchmark-frames 600 --benchmark-out build/hillside-pacing.json
+```
+
+## AI-driven hillside walkthrough
+
+Build once, then run the walkthrough without compiling or running other
+benchmarks at the same time:
+
+```sh
+make PROFILE=release build/release/io
+python3 tools/benchmark_walkthrough.py --display 1 --fullscreen
+```
+
+`--display` is an SDL display index (typically 0 for the primary display and 1
+for the other). Omit `--fullscreen` for a window. The default 3,600 measured
+frames take about a minute at 60 Hz, plus 300 warmup frames; at lower frame rates
+the run takes longer. Use `--frames`, `--warmup`, `--output`, or `--no-hud` to
+change those settings. `--route path.json` accepts a JSON array of at least two
+`[x,y,z]` navigation goals in scene coordinates. Goals need to be reachable and
+within the scene's navigation domain. The default route visits village districts.
+
+The script saves a separate scene in its new output directory and leaves the
+authored scene alone. The normal NPC navigator controls the original hero and
+the camera follows that hero. Because the traversal contract requires a separate
+player, one existing villager is assigned the idle player controller during this
+benchmark; the total character count is unchanged. Four equal frame ranges reset
+the camera to the follow view and request different orbit angles and zoom levels.
+Camera collision and zoom limits can affect the resulting view. Navigation runs
+on the real-time worker; planning and collisions mean that progress and timing
+are not guaranteed to be identical between runs. Check the recorded player
+positions and travel before interpreting a result.
+
+`summary.json` contains per-view frame, GPU and sampled simulation timings,
+player travel, memory and buffer summaries. `raw.json` retains per-frame data,
+including elapsed time, camera target, player position, worker snapshot age,
+submitted triangles, draw calls, uploads, shadows and texture-cache bytes.
+`manifest.json` records the command, route, and input and executable hashes.
+Frame timing includes the VSync swap call; throughput is not a direct display
+presentation measurement. GPU timers and worker samples are separate metrics;
+worker samples are not a complete trace of every tick. Process resident memory and
+default malloc-zone live bytes/blocks are sampled every 60 measured frames;
+peak RSS covers the full process. Live block counts are **not** allocation-event
+counts, and these samples do not measure all GPU/driver allocations. Buffer
+growth counts cover the renderer's tracked streaming buffers only.
+
+## Snapshot CPU and allocation comparison
+
+The dedicated profiler compares the village, the same village with its navigation
+crowd removed, and a minimal scene. It makes copies of the input scene and runs
+each case both with and without instrumentation. Build both binaries and run:
+
+```sh
+cargo build --release --offline --bin io-worker-probe
+cargo build --release --offline --features snapshot-profiling --bin io-snapshot-profile
+python3 tools/profile_snapshots.py --seconds 10 --warmup-seconds 2 --repeats 2
+```
+
+Use `--scene` to choose an input, `--cases village no-crowd` to select cases,
+and `--output` to name a new results directory.
+The manifest records inputs, executable hashes and run settings. Raw JSON contains
+events for each measured operation; summary files group them by phase, originating
+context and executing thread. CPU percentages are CPU time divided by measurement
+wall time, expressed as a percentage of one logical CPU. Timings include percentiles,
+and allocation counts and bytes reflect requests to the Rust global allocator.
+Requested bytes are allocation traffic, not resident memory or a measure of leaks.
+
+The worker simulation is inclusive of its world, plugin and animation phases;
+reader polling includes any snapshot cleanup it performs. Do not add these parent
+and child figures together. Cleanup figures cover the snapshot's poses, items and
+two spatial indexes, plus the game clone; other fields drop normally. Instrumentation
+adds overhead, and the unprofiled runs provide a useful comparison. This CPU-only
+probe runs the worker and frame preparation without an OpenGL renderer, GPU or
+driver, so it does not account for all CPU use in an interactive fullscreen run.
+With [shared world versions](world-publications.md), `collect_update` includes
+the nested snapshot capture phases. Sum it with `clone_game` for worker-side
+publication costs. The render thread acquires the latest handle during
+`poll_snapshot`. Copy-on-write work occurs when the simulation changes a shared
+page and is included in the corresponding simulation phase. Planning snapshots
+are captured in the tick context when a job is submitted. Compare allocation
+traffic across the complete simulation and publication phases to account for
+work that moved between them.

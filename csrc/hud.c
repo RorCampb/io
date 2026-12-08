@@ -5,7 +5,7 @@
 #include <string.h>
 
 typedef struct HudVertex {float x,y,u,v;uint32_t mask[2];float color[4];} HudVertex;
-enum { MAX_VERTICES=6*(2+HUD_LINE_COUNT*(HUD_LINE_LENGTH-1)+12*63+16*12+1024*(8+4)) };
+enum { MAX_VERTICES=6*(8+8*(32+48+2)+HUD_LINE_COUNT*(HUD_LINE_LENGTH-1)+12*63+16*12+1024*(8+4)) };
 
 static const char *vertex_source=
     "#version 410 core\n"
@@ -77,16 +77,19 @@ void hud_presented(Hud *h,double now,const IoWorkerStats *worker){
     bool threaded=worker!=NULL;
     uint64_t tick=worker?worker->tick:0;
     if(!h->sampling || now<=h->sample_start || threaded!=h->worker || tick<h->start_tick){
-        h->sample_start=now;h->sample_frames=0;h->start_tick=tick;
+        h->sample_start=now;h->last_presented=now;h->interval_worst_ms=0.;h->sample_frames=0;h->start_tick=tick;
         h->sampling=true;h->worker=threaded;h->measured=false;h->dirty=true;
         if(worker)h->stats=*worker;
         return;
     }
     h->sample_frames++;
+    h->interval_worst_ms=fmax(h->interval_worst_ms,(now-h->last_presented)*1000.);
+    h->last_presented=now;
     double elapsed=now-h->sample_start;
     if(elapsed>=0.25){
         h->fps=(double)h->sample_frames/elapsed;
         h->simulation_hz=(double)(tick-h->start_tick)/elapsed;
+        h->frame_worst_ms=h->interval_worst_ms;h->interval_worst_ms=0.;
         if(worker)h->stats=*worker;
         h->measured=true;h->dirty=true;
         h->sample_start=now;h->sample_frames=0;h->start_tick=tick;
@@ -114,6 +117,8 @@ void hud_lines(const Hud *h,char lines[HUD_LINE_COUNT][HUD_LINE_LENGTH]){
     else if(!h->measured)snprintf(lines[5],HUD_LINE_LENGTH,"UPDATE -- MS");
     else if(h->simulation_hz>0.)snprintf(lines[5],HUD_LINE_LENGTH,"UPDATE %.3f MS",1000./h->simulation_hz);
     else snprintf(lines[5],HUD_LINE_LENGTH,"UPDATE STALLED");
+    if(h->measured)snprintf(lines[6],HUD_LINE_LENGTH,"WORST %.2f MS",h->frame_worst_ms);
+    else snprintf(lines[6],HUD_LINE_LENGTH,"WORST -- MS");
 }
 
 // Five-bit rows, top to bottom. No external font, atlas, or text dependency.
@@ -200,6 +205,40 @@ bool hud_draw(Hud *h,int width,int height){
             float cx=h->game.aim_x,cy=h->game.aim_y;
             quad(vertices,&count,cx-7.f,cy-1.f,14.f,2.f,full,white);
             quad(vertices,&count,cx-1.f,cy-7.f,2.f,14.f,full,white);
+        }
+        // Captions are ordered by speech, then proximity. Drop obscured tags.
+        struct CaptionRect {float x,y,w,h;} placed[8];
+        unsigned int used=0;
+        const float mint[4]={0.58f,0.91f,0.80f,1.f};
+        for(unsigned int i=0;i<h->game.caption_count && i<8;i++){
+            const IoWorldCaption *c=&h->game.captions[i];
+            if(!isfinite(c->x)||!isfinite(c->y))continue;
+            size_t a=strnlen(c->title,sizeof(c->title)),b=strnlen(c->text,sizeof(c->text));
+            float font=c->speaking?1.7f:1.3f;
+            float w=(float)(a>b?a:b)*6.f*font+14.f,box=21.f*font+6.f;
+            float left=fminf(width-w-3.f,fmaxf(3.f,c->x-w*.5f)),top=c->y-box-5.f;
+            if(top<2.f||left<0.f||top>height||c->x<0.f||c->x>width)continue;
+            if((top<90.f&&left<515.f)||(top<193.f&&left+w>x))continue;
+            bool overlap=false;
+            for(unsigned int j=0;j<used;j++){
+                struct CaptionRect r=placed[j];
+                if(left<r.x+r.w+3.f&&left+w+3.f>r.x&&top<r.y+r.h+3.f&&top+box+3.f>r.y)overlap=true;
+            }
+            if(overlap)continue;
+            placed[used++]=(struct CaptionRect){left,top,w,box};
+            const float *accent=c->speaking?yellow:mint;
+            quad(vertices,&count,left,top,w,box,full,bg);
+            quad(vertices,&count,c->x-1.f,top+box,2.f,5.f,full,accent);
+            for(int row=0;row<2;row++){
+                const char *line=row?c->text:c->title;
+                size_t n=row?b:a;
+                float start=left+(w-((float)n*6.f-1.f)*font)*.5f;
+                for(size_t j=0;j<n;j++){
+                    uint32_t bits[2];glyph(line[j],bits);
+                    quad(vertices,&count,start+(float)j*6.f*font,top+4.f+row*11.f*font,
+                         5.f*font,7.f*font,bits,row?white:accent);
+                }
+            }
         }
         for(unsigned int i=0;i<h->game.meter_count && i<1024;i++){
             const IoWorldMeter *m=&h->game.meters[i];

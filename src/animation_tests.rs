@@ -67,6 +67,11 @@ fn a_procedural_plugin_pose_drives_the_same_renderer_lods_and_joint_target_consu
         "default composition must not replace a plugin"
     );
     world.simulate(&[index], 0.25);
+    world.simulate(&[index], 0.25);
+    world.set_lighting(io_world::Lighting::new([0.3; 3], vec![io_world::Light {
+        id: 1, kind: io_world::LightKind::Directional { direction: Vec3::new(0.4, -0.6, 1.) },
+        color: [1.; 3], intensity: 0.7, casts_shadows: true,
+    }]).unwrap());
     let saved = world.item(actor).unwrap().clone();
     let snapshot = world.snapshot();
     let mut camera = Camera::new(saved.transform.anchor);
@@ -123,6 +128,20 @@ fn a_procedural_plugin_pose_drives_the_same_renderer_lods_and_joint_target_consu
         appearance.base_mesh
     );
     assert_eq!(world.pose(actor).unwrap().binding(), binding);
+    let mut previous = None;
+    for (serial, alpha) in [0., 0.5, 1.].into_iter().enumerate() {
+        frame.build(&snapshot, &camera, serial as u64 + 3, &library, alpha, &[index], false).unwrap();
+        let visible = frame.instances.iter().find(|i| i.item_id == actor).unwrap();
+        let shadow = frame.shadow_instances.iter().find(|i| i.item_id == actor).unwrap();
+        assert_eq!(visible.model_id, shadow.model_id);
+        assert_eq!(visible.transform, shadow.transform);
+        let count = model.joint_count();
+        let rendered = &frame.joint_matrices[visible.joint_offset as usize..][..count];
+        let shadowed = &frame.shadow_joints[shadow.joint_offset as usize..][..count];
+        assert_eq!(rendered, shadowed, "render and shadow must use the same interpolated pose");
+        if let Some(prior) = previous { assert_ne!(prior, shadowed); }
+        previous = Some(shadowed.to_vec());
+    }
 }
 
 #[test]

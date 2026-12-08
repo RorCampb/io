@@ -13,6 +13,9 @@ pub use diagnostics::{
 };
 use io_types::{Bounds, Rotation, Vec3};
 
+/// Maximum duration of one physics integration, shared with the game host.
+pub const MAX_PHYSICS_STEP_SECONDS: f32 = 0.25;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BodyKind {
     Static,
@@ -266,7 +269,7 @@ pub(crate) struct Runtime {
     prepared: Vec<solver::PreparedContact>,
 }
 impl Runtime {
-    pub(crate) fn from_items(items: &[Item], indices: &[usize]) -> Self {
+    pub(crate) fn from_items(items: &crate::ItemStore, indices: &[usize]) -> Self {
         let mut runtime = Self::default();
         runtime.item_to_body.resize(items.len(), None);
         for (slot, &item) in indices.iter().enumerate() {
@@ -497,7 +500,7 @@ struct Constraint {
 /// Solves in place, publishing only finite, supported results to items.
 /// The caller must rebuild the runtime from items if this returns an error.
 pub(crate) fn step(
-    items: &mut [Item],
+    items: &mut crate::ItemStore,
     indices: &[usize],
     settings: PhysicsSettings,
     dt: f32,
@@ -773,13 +776,26 @@ pub(crate) fn step(
         }
     }
     for b in &mut bodies {
-        let item = &mut items[b.item];
-        item.transform.snap();
-        item.transform.anchor = b.center - b.rotation.rotate(b.collider.offset);
-        item.transform.rotation = b.rotation;
+        let item = &items[b.item];
+        let mut transform = item.transform;
+        transform.snap();
+        transform.anchor = b.center - b.rotation.rotate(b.collider.offset);
+        transform.rotation = b.rotation;
         // Keep the persistent center consistent with the published Item pose.
-        // Previously this conversion occurred when rebuilding bodies each tick.
-        b.center = item.transform.anchor + item.transform.rotation.rotate(b.collider.offset);
+        b.center = transform.anchor + transform.rotation.rotate(b.collider.offset);
+        // Mutable indexing detaches a shared page. Static and resting bodies
+        // can usually keep theirs, once the interpolation history has settled.
+        let state = item.physics_body.as_ref().unwrap();
+        if transform == item.transform
+            && state.velocity == b.velocity
+            && state.angular_velocity == b.omega
+            && state.target.is_none()
+            && state.activity == b.activity
+        {
+            continue;
+        }
+        let item = &mut items[b.item];
+        item.transform = transform;
         let state = item.physics_body.as_mut().unwrap();
         state.velocity = b.velocity;
         state.angular_velocity = b.omega;
@@ -817,7 +833,7 @@ pub struct PhysicsOverlapAudit {
     pub contact_points: usize,
 }
 pub(crate) fn overlap_audit(
-    items: &[Item],
+    items: &crate::ItemStore,
     indices: &[usize],
     cell_size: f32,
 ) -> PhysicsOverlapAudit {

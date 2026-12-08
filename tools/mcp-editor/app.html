@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>io scene editor</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif}body{margin:0;padding:14px;background:var(--color-background-primary,#15191b);color:var(--color-text-primary,#f3f4f2)}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px}h1{font-size:17px;margin:0 0 10px}#status{font-size:12px;opacity:.8;text-align:right}
+.preview{display:grid;place-items:center;min-height:180px;aspect-ratio:16/10;background:#080d0f;border-radius:8px;overflow:hidden}.preview img{width:100%;height:100%;object-fit:contain}.preview span{font-size:13px;color:#b5c3bf}
+.controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:12px}label{display:grid;gap:4px;font-size:12px}select,input,button{font:inherit;border:1px solid #69746e;border-radius:5px;padding:6px;background:transparent;color:inherit}select{max-width:220px}input{width:65px}button{cursor:pointer}button:hover{background:#618c7355}#error{color:#ee9e92;font-size:12px;min-height:18px;margin:8px 0 0}small{display:block;margin-top:4px;opacity:.7}
+</style>
+</head>
+<body>
+<header><h1>Scene editor</h1><span id="status">Connecting…</span></header>
+<div class="preview"><span id="waiting">Waiting for the engine preview…</span><img id="frame" alt="Live engine preview" hidden></div>
+<div class="controls">
+<label>Object<select id="items"></select></label>
+<label>X<input id="x" type="number" step="0.25"></label>
+<label>Y<input id="y" type="number" step="0.25"></label>
+<label>Z<input id="z" type="number" step="0.25"></label>
+<button id="move">Move</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save</button>
+</div>
+<p id="error" role="status"></p><small>Preview refreshes after edits. The native preview restarts to load each change.</small>
+<script>
+(() => {
+  const parent = window.parent, pending = new Map();
+  let nextId = 2, state = null, busy = false, connected = false;
+  const $ = id => document.getElementById(id);
+  function rpc(method, params) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error('Request timed out')); }, 60000);
+      pending.set(id, {resolve, reject, timer});
+      parent.postMessage({jsonrpc:'2.0', id, method, params}, '*');
+    });
+  }
+  async function tool(name, args={}) {
+    const result = await rpc('tools/call', {name, arguments:args});
+    const text = result.content?.find(c => c.type === 'text')?.text || '';
+    if (result.isError) throw new Error(text || 'Editor request failed');
+    return JSON.parse(text);
+  }
+  function showState(s) {
+    if (!s) return;
+    state = s;
+    $('status').textContent = (s.dirty ? 'Unsaved changes' : 'Saved') + ' · revision ' + s.revision;
+    const select = $('items'), selected = select.value;
+    const names = s.items.map(i => i.name);
+    if (JSON.stringify(names) !== JSON.stringify([...select.options].map(o => o.value))) {
+      select.replaceChildren(...names.map(name => {const o=document.createElement('option');o.value=name;o.textContent=name;return o;}));
+      if (names.includes(selected)) select.value=selected;
+      loadPosition();
+    }
+    $('undo').disabled = !s.undo; $('redo').disabled = !s.redo;
+  }
+  function loadPosition() {
+    const item = state?.items.find(i => i.name === $('items').value);
+    for (let i=0;i<3;i++) $('xyz'[i]).value = item?.position?.[i] ?? 0;
+  }
+  function showError(error) { $('error').textContent = error || ''; }
+  async function refresh() {
+    if (!connected || busy) return;
+    busy=true;
+    try {
+      const result=await tool('editor_view'); showState(result.state); showError(result.preview_error);
+      if (result.image) { $('frame').src='data:image/png;base64,'+result.image; $('frame').hidden=false; $('waiting').hidden=true; }
+      else { $('frame').hidden=true; $('waiting').hidden=false; }
+    } catch(e) { showError(e.message); }
+    finally { busy=false; }
+  }
+  async function command(request) {
+    if (busy) return;
+    busy=true;
+    try { const result=await tool('editor_command',{request}); showState(result.state); showError(result.preview_error); }
+    catch(e) { showError(e.message); }
+    finally { busy=false; refresh(); }
+  }
+  $('items').addEventListener('change', loadPosition);
+  $('move').addEventListener('click', () => {
+    const position=[...'xyz'].map(id => Number($(id).value));
+    if (!$('items').value || position.some(v => !Number.isFinite(v)) || [...'xyz'].some(id => $(id).value.trim()==='')) { showError('Choose an object and enter three coordinates.'); return; }
+    command({op:'item.set',name:$('items').value,values:{position}});
+  });
+  for (const op of ['undo','redo','save']) $(op).addEventListener('click', () => command({op}));
+  window.addEventListener('message', event => {
+    if (event.source !== parent || event.data?.jsonrpc !== '2.0') return;
+    const msg=event.data;
+    if (msg.id === 1 && msg.result?.protocolVersion) {
+      parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*'); connected=true; refresh(); return;
+    }
+    if (msg.id != null && pending.has(msg.id)) {
+      const p=pending.get(msg.id); pending.delete(msg.id); clearTimeout(p.timer);
+      if (msg.error) p.reject(new Error(msg.error.message)); else p.resolve(msg.result);
+    } else if (msg.method === 'ui/notifications/tool-result') {
+      try { const content=msg.params?.content?.find(c=>c.type==='text')?.text; if(content) showState(JSON.parse(content).state); } catch (_) {}
+    }
+  });
+  parent.postMessage({jsonrpc:'2.0',id:1,method:'ui/initialize',params:{appInfo:{name:'io editor',version:'0.1.0'},appCapabilities:{},protocolVersion:'2026-01-26'}},'*');
+  setInterval(refresh,2000);
+})();
+</script>
+</body>
+</html>

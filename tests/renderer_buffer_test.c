@@ -69,6 +69,99 @@ static bool has_texture(Renderer *r,uint32_t id){
     for(size_t i=0;i<r->texture_count;i++)if(r->textures[i].id==id)return true;
     return false;
 }
+static void check_grass(void) {
+    IoApp *app=io_app_new();assert(app);Renderer r;assert(renderer_init(&r));
+    assert(renderer_resize(&r,640,400,640,400));assert(io_app_set_viewport(app,1,640,400));
+    IoFrame frame;assert(io_app_frame(app,1,&frame));assert(frame.grass_grid_count>=1024);
+    const size_t bytes=640u*400u*4u;
+    unsigned char *before=malloc(bytes),*after=malloc(bytes);assert(before && after);
+    float *grid=calloc(1025u*4u,sizeof(float));assert(grid);
+    for(size_t i=0;i<1024;i++)grid[i*4]=1024;
+    frame.ledger_source=0;frame.grass_grid=grid;frame.grass_grid_count=1025;
+    frame.grass_grid_mapping[0]=frame.grass_grid_mapping[1]=0;
+    frame.grass_grid_mapping[2]=4;frame.grass_grid_mapping[3]=32;
+    frame.serial++;assert(renderer_draw(&r,&frame));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,before);
+    grid[1024*4]=80;grid[1024*4+1]=80;grid[1024*4+2]=0;grid[1024*4+3]=4;
+    for(size_t i=0;i<1024;i++)grid[i*4+1]=1;
+    frame.serial++;assert(renderer_draw(&r,&frame));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,after);
+    size_t distant=0;for(size_t i=0;i<bytes;i+=4)if(abs(before[i]-after[i])+abs(before[i+1]-after[i+1])+abs(before[i+2]-after[i+2])>12)distant++;
+    grid[1024*4]=20;grid[1024*4+1]=20;
+    frame.serial++;assert(renderer_draw(&r,&frame));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,after);
+    size_t changed=0;for(size_t i=0;i<bytes;i+=4)if(abs(before[i]-after[i])+abs(before[i+1]-after[i+1])+abs(before[i+2]-after[i+2])>12)changed++;
+    assert(changed>100 && changed>distant+100);
+    free(grid);free(before);free(after);renderer_destroy(&r);io_app_free(app);
+    puts("PASS: nearby moving-object influence visibly bends shared grass");
+}
+static void check_lighting(void) {
+    IoApp *app=io_app_new();assert(app);Renderer r;assert(renderer_init(&r));
+    assert(renderer_resize(&r,640,400,640,400));assert(io_app_set_viewport(app,1,640,400));
+    IoFrame frame;assert(io_app_frame(app,1,&frame));
+    assert(frame.light_count==2 && frame.lights[0].direction_type[3]==0 && frame.lights[1].direction_type[3]==1);
+    assert(frame.shadow_light_index==0 && frame.shadow_instance_count>frame.instance_count);
+    const size_t bytes=640u*400u*4u;
+    unsigned char *dark=malloc(bytes),*lit=malloc(bytes);assert(dark && lit);
+    IoFrame before_shadow=frame;before_shadow.ledger_source=0;before_shadow.shadow_light_index=-1;
+    assert(renderer_draw(&r,&before_shadow));
+    IoFrame shadow=frame;shadow.ledger_source=0;shadow.light_count=1;shadow.light_tile_columns=0;
+    shadow.serial++;
+    assert(renderer_draw(&r,&shadow));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,dark);
+    assert(r.last_shadow_draw_calls>0);
+    assert(renderer_draw(&r,&shadow));assert(r.last_shadow_draw_calls==0);
+    IoInstance *casters=malloc(frame.shadow_instance_count*sizeof(*casters));assert(casters);
+    size_t caster_count=0;
+    for(size_t i=0;i<frame.shadow_instance_count;i++)if(frame.shadow_instances[i].item_id!=3)casters[caster_count++]=frame.shadow_instances[i];
+    assert(caster_count+1==frame.shadow_instance_count);
+    IoFrame without=shadow;without.serial++;without.shadow_instances=casters;without.shadow_instance_count=caster_count;
+    assert(renderer_draw(&r,&without));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,lit);
+    assert(r.last_shadow_draw_calls>0);
+    size_t offscreen_pixels=0;
+    for(size_t i=0;i<bytes;i+=4)if(lit[i]>dark[i]+8)offscreen_pixels++;
+    assert(offscreen_pixels>30);
+    shadow.shadow_light_index=-1;shadow.serial++;
+    assert(renderer_draw(&r,&shadow));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,lit);
+    size_t shadow_pixels=0;
+    for(size_t i=0;i<bytes;i+=4)if(lit[i]>dark[i]+8)shadow_pixels++;
+    assert(shadow_pixels>30);
+    IoFrame sample=frame;sample.ledger_source=0;sample.light_count=0;sample.lights=NULL;sample.shadow_light_index=-1;sample.light_tile_columns=0;
+    sample.ambient_light[0]=sample.ambient_light[1]=sample.ambient_light[2]=0;
+    sample.serial++;assert(renderer_draw(&r,&sample));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,dark);
+    IoLight light={.position_range={20,20,4,12},.direction_type={0,0,0,1},.color_intensity={1,0,0,2}};
+    sample.serial++;sample.lights=&light;sample.light_count=1;
+    assert(renderer_draw(&r,&sample));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,lit);
+    size_t red=0;for(size_t i=0;i<bytes;i+=4)if(lit[i]>dark[i]+20 && lit[i]>lit[i+1]+20)red++;
+    assert(red>100);
+    light.direction_type[0]=0;light.direction_type[1]=0;light.direction_type[2]=-1;light.direction_type[3]=2;
+    light.cone[0]=0.98f;light.cone[1]=0.8f;sample.serial++;
+    assert(renderer_draw(&r,&sample));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,lit);
+    size_t toward=0;for(size_t i=0;i<bytes;i+=4)if(lit[i]>dark[i]+20)toward++;
+    light.direction_type[2]=1;sample.serial++;
+    assert(renderer_draw(&r,&sample));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,lit);
+    size_t away=0;for(size_t i=0;i<bytes;i+=4)if(lit[i]>dark[i]+20)away++;
+    assert(toward>100 && away==0);
+    // One frame contains both sides of an ambient volume. The light cuts across
+    // the test floor, leaving the other half at its original ambient level.
+    sample.ambient_light[0]=.6f;
+    sample.light_count=0;sample.serial++;
+    assert(renderer_draw(&r,&sample));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,lit);
+    light=(IoLight){.position_range={15,20,1,14},.direction_type={0,0,0,3},
+                    .color_intensity={.002f,0,0,.2f},.cone={5,10,5,1}};
+    sample.light_count=1;sample.serial++;
+    assert(renderer_draw(&r,&sample));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,dark);
+    size_t inside=0,outside=0;
+    for(size_t i=0;i<bytes;i+=4)if(lit[i]>60){
+        if(dark[i]+40<lit[i])inside++;
+        if(dark[i]==lit[i])outside++;
+    }
+    assert(inside>100 && outside>100);
+    assert(frame.light_tile_columns && frame.light_tile_rows && frame.light_tile_words);
+    IoFrame tiled=frame;tiled.ledger_source=0;tiled.shadow_light_index=-1;tiled.serial=sample.serial+1;
+    assert(renderer_draw(&r,&tiled));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,dark);
+    IoFrame all_lights=tiled;all_lights.serial++;all_lights.light_tile_columns=0;
+    assert(renderer_draw(&r,&all_lights));glReadPixels(0,0,640,400,GL_RGBA,GL_UNSIGNED_BYTE,lit);
+    assert(memcmp(dark,lit,bytes)==0);
+    free(casters);free(dark);free(lit);renderer_destroy(&r);io_app_free(app);
+    puts("PASS: offscreen shadow casters, visible shadows, colored point light and spotlight direction");
+}
 static void check_texture_residency(void){
     IoApp *app=io_app_new();assert(app);Renderer r;assert(renderer_init(&r));
     assert(renderer_resize(&r,640,400,640,400));assert(io_app_set_viewport(app,1,640,400));
@@ -163,6 +256,27 @@ static void check_renderer(void) {
     assert(!r.frame_uploaded);
     assert(renderer_draw(&r,&frame));
     check_contents(&r.instances,frame.instances,frame.instance_count*sizeof(IoInstance));
+    // A patch can only be applied to the exact previously submitted view.
+    IoFrame patch=frame;
+    assert(frame.instance_count>=2 && frame.instance_count<=count);
+    memcpy(instances,frame.instances,frame.instance_count*sizeof(*instances));
+    patch.instances=instances;
+    patch.instance_updates.base_serial=frame.serial;
+    patch.serial++;
+    patch.instance_updates.main=(IoInstancePatch){.first=1,.count=1};
+    instances[1].transform[12]+=2.f;
+    assert(renderer_draw(&r,&patch));
+    assert(r.last_instance_upload_bytes==sizeof(IoInstance));
+    check_contents(&r.instances,instances,frame.instance_count*sizeof(*instances));
+    patch.instance_updates.base_serial=patch.serial++;
+    patch.instance_updates.main=(IoInstancePatch){0};
+    assert(renderer_draw(&r,&patch) && r.last_instance_upload_bytes==0);
+    patch.instance_updates.base_serial=patch.serial+1;
+    patch.serial+=2;
+    instances[0].transform[13]+=1.f;
+    assert(renderer_draw(&r,&patch));
+    assert(r.last_instance_upload_bytes==frame.instance_count*sizeof(IoInstance));
+    check_contents(&r.instances,instances,frame.instance_count*sizeof(*instances));
     bad=frame;bad.joint_count=(size_t)r.max_joint_matrices+1;
     assert(!renderer_draw(&r,&bad));
     free(instances);
@@ -205,6 +319,23 @@ static void check_ledger(void) {
     changed.serial++;changed.instance_count=count;
     assert(renderer_draw(&r,&changed));
     assert(r.ledger.draw_slots[count-1]==first_slot && r.last_instance_upload_bytes==count*sizeof(uint32_t));
+    changed.instance_updates.base_serial=changed.serial++;
+    changed.instance_updates.main=(IoInstancePatch){.first=1,.count=1};
+    items[1].color[0]=0.35f;
+    proposals[1].version=items[1].version=changed.serial;
+    assert(renderer_draw(&r,&changed) && r.last_instance_upload_bytes==sizeof(LedgerRecord));
+    check_ledger_contents(&r,&changed);
+    changed.instance_updates.base_serial=changed.serial++;
+    changed.instance_updates.main=(IoInstancePatch){0};
+    assert(renderer_draw(&r,&changed) && r.last_instance_upload_bytes==0);
+    size_t saved_limit=r.ledger.records_gpu.limit;
+    r.ledger.records_gpu.limit=(count-1)*sizeof(LedgerRecord);
+    assert(renderer_draw(&r,&changed) && !r.frame_source);
+    check_contents(&r.instances,items,count*sizeof(IoInstance));
+    r.ledger.records_gpu.limit=saved_limit;
+    assert(renderer_draw(&r,&changed) && r.frame_source==changed.ledger_source);
+    check_ledger_contents(&r,&changed);
+    changed.instance_updates.base_serial=0;
     uint64_t accepted=r.ledger.revision;
     changed.serial++;changed.grid=NULL;changed.grid_vertex_count=1;
     assert(!renderer_draw(&r,&changed) && r.ledger.revision==accepted);
@@ -852,6 +983,8 @@ static void check_reticle_history(void){
 int main(int argc,char **argv) {
     assert(setenv("IO_RENDER_LEDGER","1",1)==0);
     bool textures=argc==2 && strcmp(argv[1],"--textures")==0;
+    bool lighting=argc==2 && strcmp(argv[1],"--lighting")==0;
+    bool grass=argc==2 && strcmp(argv[1],"--grass")==0;
     bool weapon=argc==2 && strcmp(argv[1],"--weapon")==0;
     bool reticle=argc==2 && strcmp(argv[1],"--reticle")==0;
     bool variants=argc==2 && strcmp(argv[1],"--variants")==0;
@@ -864,6 +997,8 @@ int main(int argc,char **argv) {
     bool reactions=argc==2 && strcmp(argv[1],"--reactions")==0;
     bool combat=argc==2 && strcmp(argv[1],"--combat")==0;
     if(textures)assert(setenv("IO_SCENE","tests/fixtures/texture-residency.json",1)==0);
+    if(lighting)assert(setenv("IO_SCENE","tests/fixtures/lighting.json",1)==0);
+    if(grass)assert(setenv("IO_SCENE","tests/fixtures/grass-rendering.json",1)==0);
     if(variants)assert(setenv("IO_SCENE","assets/street-kit/variants-demo.json",1)==0);
     if(game)assert(setenv("IO_SCENE","assets/game/encounter.json",1)==0);
     if(camera)assert(setenv("IO_SCENE","assets/camera/zoom.json",1)==0);
@@ -885,7 +1020,9 @@ int main(int argc,char **argv) {
     SDL_GLContext context=SDL_GL_CreateContext(window);
     assert(context && SDL_GL_MakeCurrent(window,context)==0);
     if(!textures && !camera && !dungeon && !editor && !attention && !pursuit && !combat && !reticle && !weapon)check_hud();
-    if(textures)check_texture_residency();
+    if(grass)check_grass();
+    else if(lighting)check_lighting();
+    else if(textures)check_texture_residency();
     else if(weapon)check_weapon();
     else if(reticle)check_reticle_history();
     else if(combat)check_combat_aim();

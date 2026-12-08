@@ -35,7 +35,7 @@ pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, 
             if model.joint_count() == 0 {
                 return Err("traversal requires a rigged model".into());
             }
-            let clips = settings
+            let clips: std::collections::BTreeMap<_, _> = settings
                 .clips
                 .iter()
                 .map(|(state, c)| {
@@ -48,15 +48,23 @@ pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, 
                     Ok((*state, (index, f64::from(clip.duration()))))
                 })
                 .collect::<Result<_, String>>()?;
-            Ok((player, clips))
+            Ok((player, clips, model))
         };
         let definitions = def.resolve_locomotion()?;
-        let (player, clips) = bind(&def.player, &definitions.default)?;
+        let (player, clips, _) = bind(&def.player, &definitions.default)?;
         let player = io_locomotion::Motor::from_shared(definitions.default, player, clips, world)?;
         let mut agents = Vec::new();
+        let mut speech = std::collections::BTreeMap::new();
         if let Some(navigation) = &def.navigation {
             for (npc, settings) in navigation.agents.iter().zip(definitions.agents) {
-                let (actor, clips) = bind(&npc.item, &settings)?;
+                let (actor, clips, model) = bind(&npc.item, &settings)?;
+                if let Some(schedule) = def.village_life.as_ref().filter(|life|
+                    life.residents.iter().any(|r| r.item == npc.item)
+                ).and_then(|life| life.schedule.as_ref()) {
+                    let talk = model.clips().iter().position(|clip| clip.name() == schedule.talk_clip)
+                        .ok_or_else(|| format!("missing speech clip for {}", npc.item))?;
+                    speech.insert(actor, (clips[&io_locomotion::Motion::Idle].0, talk));
+                }
                 agents.push(io_playground::NpcBinding {
                     steering: npc.steering,
                     motor: io_locomotion::Motor::from_shared(settings, actor, clips, world)?,
@@ -109,6 +117,7 @@ pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, 
         let mut plugin =
             io_playground::Traversal::with_player_motor(def.clone(), player, agents, world)?
                 .with_observations(observations, world)?;
+        if !speech.is_empty() { plugin = plugin.with_village_speech(&speech)?; }
         let barriers = def
             .barriers()
             .map(|barrier| {
@@ -123,19 +132,28 @@ pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, 
             .collect::<Result<Vec<_>, String>>()?;
         plugin = plugin.with_barriers(&barriers, world)?;
         if let Some(settings) = def.combat.clone().or_else(|| def.battle.as_ref().and_then(|b| b.combat.clone())) {
-            let weapon = settings.weapon.as_ref().map(|w| {
-                let index = library.config.items.iter().position(|i| i.name == w.item).ok_or("unknown weapon item")?;
-                Ok::<_, String>(world.items()[index].id)
-            }).transpose()?;
-            let names = std::iter::once(def.player.as_str()).chain(def.battle.iter().flat_map(|b| b.members.iter().map(|m| m.item.as_str())));
-            let models = names.map(|name| {
-                let index = library.config.items.iter().position(|i| i.name == name).ok_or("unknown combat item")?;
+            let actor_mesh = |name: &str| {
+                let index = library.config.items.iter().position(|i| i.name == name)
+                    .ok_or_else(|| format!("unknown combat item {name}"))?;
                 let item = &world.items()[index];
-                let appearance = library.appearance(item.renderable.as_ref().ok_or("missing combat appearance")?.appearance_id).ok_or("unknown combat appearance")?;
-                Ok((item.id, library.models[appearance.base_mesh as usize - 1].clone()))
+                let appearance = item.renderable.as_ref()
+                    .and_then(|r| library.appearance(r.appearance_id))
+                    .ok_or_else(|| format!("missing combat appearance for {name}"))?;
+                Ok::<_, String>((item.id, appearance.base_mesh))
+            };
+            let weapon = settings.weapon.as_ref().map(|w| actor_mesh(&w.item)).transpose()?;
+            let names = std::iter::once(def.player.as_str())
+                .chain(def.battle.iter().flat_map(|b| b.members.iter().map(|m| m.item.as_str())));
+            let bindings = names.map(|name| {
+                let (actor, mesh) = actor_mesh(name)?;
+                let weapon_mesh = weapon.filter(|_| name == def.player).map(|(_, mesh)| mesh);
+                library.combat_binding(actor, mesh, weapon_mesh, &settings)
+                    .map_err(|error| format!("combat actor {name}: {error}"))
             }).collect::<Result<Vec<_>, String>>()?;
-            plugin = plugin.with_combat(settings, models, world)?;
-            if let Some(item) = weapon { plugin = plugin.with_weapon(item, world)?; }
+            plugin = plugin.with_combat(settings, bindings, world)?;
+            if let Some((item, _)) = weapon {
+                plugin = plugin.with_weapon(item, world)?;
+            }
         }
         let session =
             io_game::Session::register(plugin, world).map_err(|e| format!("traversal: {e:?}"))?;
@@ -280,6 +298,10 @@ fn base_world(library: &ModelLibrary) -> Result<World, String> {
             }),
             ..Item::default()
         };
+        if let Some(batch)=library.foliage.get(&item.id) {
+            item.occupancy.local_bounds=batch.bounds;
+            item.renderable.as_mut().unwrap().local_bounds=batch.bounds;
+        }
         if let Some(motion) = &spec.motion {
             let route = motion.route.iter().map(|p| origin + vec(*p)).collect();
             let path = PathMotion::new(route, motion.speed, motion.start_distance)
@@ -361,6 +383,9 @@ fn base_world(library: &ModelLibrary) -> Result<World, String> {
         }
     }
     let mut world = World::try_new(Space::try_new(vec(config.dimensions))?, items)?;
+    if let Some(lighting) = &config.lighting {
+        world.set_lighting(lighting.resolve(config.origin)?);
+    }
     let (regions, portals) =
         io_scene::resolve_layout(&config.interiors, &config.portals, config.origin)?;
     world.set_space_layout(regions, portals)?;

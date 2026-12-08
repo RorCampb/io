@@ -1,6 +1,9 @@
 //! Phase ownership independent of factions, abilities, models and input devices.
 use std::collections::BTreeSet;
 
+/// Valid movement window lengths for both authored and live rounds.
+pub const ROUND_MOVEMENT_SECONDS: std::ops::RangeInclusive<f64> = 0.1..=60.;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum RoundPhase<R, O> {
     Exploration,
@@ -63,7 +66,7 @@ impl<R, O> Round<R, O> {
         Ok(round)
     }
     pub fn new(movement_seconds: f64) -> Result<Self, RoundError> {
-        if !movement_seconds.is_finite() || !(0.1..=60.).contains(&movement_seconds) {
+        if !ROUND_MOVEMENT_SECONDS.contains(&movement_seconds) {
             return Err(RoundError::InvalidDuration);
         }
         Ok(Self {
@@ -137,7 +140,7 @@ impl<R, O> Round<R, O> {
     }
     /// Order is supplied when movement expires, allowing the plugin to filter live participants.
     pub fn advance_movement(&mut self, dt: f64, order: Vec<u64>) -> Result<bool, RoundError> {
-        if !dt.is_finite() || dt <= 0. || dt > 0.25 {
+        if !crate::Tick::is_valid_duration(dt) {
             return Err(RoundError::InvalidDuration);
         }
         let RoundPhase::Movement { round, remaining } = self.phase else {

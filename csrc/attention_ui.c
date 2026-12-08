@@ -6,7 +6,11 @@ static float top(const AttentionUi *u){return u->height-222.f;}
 static bool inside(const AttentionUi *u,int x,int y){
     return u->available&&!u->hidden&&x>=12&&x<=372&&y>=top(u)&&y<=u->height-12;
 }
-static void release(AttentionUi *u){u->drag=0;SDL_CaptureMouse(SDL_FALSE);}
+static void release(AttentionUi *u){
+    if(!u->drag)return;
+    u->drag=0;
+    SDL_CaptureMouse(SDL_FALSE);
+}
 bool attention_ui_init(AttentionUi *u){*u=(AttentionUi){0};return hud_init(&u->hud);}
 void attention_ui_destroy(AttentionUi *u){release(u);hud_destroy(&u->hud);}
 void attention_ui_refresh(AttentionUi *u,IoApp *app,int width,int height){

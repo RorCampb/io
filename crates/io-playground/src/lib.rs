@@ -1,6 +1,13 @@
 #![forbid(unsafe_code)]
+#![deny(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    clippy::disallowed_macros
+)]
+#![cfg_attr(test, allow(clippy::disallowed_types, clippy::disallowed_methods))]
 //! Example game plugin. Patrol, perception interpretation and cat-and-mouse rules live here.
 pub use io_locomotion::athletics;
+pub use io_lighting;
 mod barrier;
 mod battle;
 pub mod combat;
@@ -16,6 +23,7 @@ pub use barrier::BarrierDefinition;
 pub use discovery::{
     DiscoveryStats, ObstacleDiscoveryRequest, ObstacleDiscoveryStage, ObstacleObservationSettings,
 };
+pub mod life;
 mod movement;
 mod observation;
 mod pursuit;
@@ -56,10 +64,12 @@ pub struct NpcDiagnostic {
 /// Playground controls, not movement-engine commands. Settings are runtime-only.
 #[derive(Clone, Copy, Debug)]
 pub enum Input {
+    AdvanceVillagePhase,
     Combat(combat::CombatInput),
     Motor(Command),
     TuneAttention(AttentionSettings),
     BattleThreat(BattleThreat),
+    Lighting(io_lighting::Command),
 }
 impl From<Command> for Input {
     fn from(command: Command) -> Self {
@@ -111,6 +121,7 @@ struct Behavior {
 #[derive(Clone, Debug)]
 pub struct Traversal {
     combat: Option<combat::Combat>,
+    lighting: Option<io_lighting::LightingSystem>,
     player: Motor,
     movement: Option<TraversalService>,
     behaviors: Vec<Behavior>,
@@ -123,6 +134,7 @@ pub struct Traversal {
     barriers: Vec<barrier::Barrier>,
     expected_barriers: Vec<BarrierDefinition>,
     battle: Option<battle::Battle>,
+    village: Option<life::Village>,
 }
 
 fn submit(
@@ -137,10 +149,20 @@ fn submit(
         .map_err(|_| Error::InvalidInput)
 }
 impl Traversal {
-    pub fn with_combat(mut self, settings: combat::CombatSettings, models: Vec<(u64, std::sync::Arc<io_assets::Model>)>, world: &dyn WorldView) -> Result<Self, String> {
-        self.combat = Some(combat::Combat::new(settings, self.player(), models, world)?);
+    pub fn with_combat(
+        mut self,
+        settings: combat::CombatSettings,
+        bindings: Vec<combat::CombatBinding>,
+        world: &dyn WorldView,
+    ) -> Result<Self, String> {
+        self.combat = Some(combat::Combat::new(settings, self.player(), bindings, world)?);
         Ok(self)
     }
+    pub fn with_village_speech(mut self, clips: &BTreeMap<u64, (usize, usize)>) -> Result<Self, String> {
+        self.village.as_mut().ok_or("missing village")?.bind_speech(clips)?;
+        Ok(self)
+    }
+    pub fn village_life(&self) -> Option<&life::Village> { self.village.as_ref() }
     pub fn combat(&self) -> Option<&combat::Combat> { self.combat.as_ref() }
     pub fn with_weapon(mut self, item: u64, world: &dyn WorldView) -> Result<Self, String> {
         self.combat.as_mut().ok_or("weapon requires combat")?.bind_weapon(item, world)?;
@@ -233,6 +255,9 @@ impl Traversal {
                 familiar_points: b.familiar_points,
             });
         }
+        let village = definition.village_life.as_ref()
+            .map(|settings| life::Village::bind(settings, &definition, &behaviors))
+            .transpose()?;
         let mut movement = match &definition.navigation {
             Some(n) => Some(TraversalService::new(
                 n.domain,
@@ -248,6 +273,10 @@ impl Traversal {
         let mut next_message = 0;
         if let Some(m) = &mut movement {
             for b in &mut behaviors {
+                // Village work sites are not startup movement orders.
+                if village.as_ref().is_some_and(|v| v.controls(b.actor)) {
+                    continue;
+                }
                 let goal = NavigationGoal::Position(b.patrol_goal);
                 b.ticket = submit(
                     m,
@@ -281,7 +310,11 @@ impl Traversal {
         let obstacle_observations = definition.obstacle_observations.map(|settings| {
             discovery::ObstacleObservations::new(settings, behaviors.iter().map(|b| b.actor))
         });
+        let lighting = definition.lighting.clone()
+            .map(|settings| io_lighting::LightingSystem::new(settings, world, Some(player)))
+            .transpose()?;
         Ok(Self {
+            lighting,
             player: player_motor,
             movement,
             behaviors,
@@ -294,6 +327,7 @@ impl Traversal {
             barriers: vec![],
             expected_barriers,
             battle,
+            village,
             combat: None,
         })
     }
@@ -486,10 +520,7 @@ impl GamePlugin for Traversal {
     type Event = Event;
     type Error = Error;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "playground",
-            version: 1,
-        }
+        PluginInfo::new("playground")
     }
     fn validate(&self, world: &dyn WorldView) -> Result<(), Error> {
         if self.expected_barriers.len() != self.barriers.len() {
@@ -533,6 +564,9 @@ impl GamePlugin for Traversal {
                 if let combat::CombatInput::Aim(aim) = command { self.player.face(aim.map(|a| a.direction()))?; }
                 Ok(())
             },
+            Input::Lighting(io_lighting::Command::Trigger(id)) => self.lighting.as_mut()
+                .ok_or(Error::InvalidInput)?.trigger(world, id).map_err(|_| Error::InvalidInput),
+            Input::AdvanceVillagePhase => self.village.as_mut().ok_or(Error::InvalidInput)?.skip_phase(),
             Input::Motor(command) => self.player.command(command),
             Input::TuneAttention(settings) => self.tune_attention(settings),
             Input::BattleThreat(threat) => {
@@ -566,6 +600,9 @@ impl GamePlugin for Traversal {
     }
     fn update(&mut self, world: &mut PluginWorld<Event>, tick: Tick) -> Result<(), Error> {
         let dt = tick.seconds();
+        if let Some(lighting) = &mut self.lighting {
+            lighting.update(world, dt).map_err(|_| Error::InvalidWorld)?;
+        }
         if self.combat.as_ref().is_some_and(|c| c.incapacitated(self.player(), world)) {
             self.player.command(Command::Move { x: 0., y: 0. })?;
         }
@@ -595,6 +632,9 @@ impl GamePlugin for Traversal {
                 Some(b) => b.update(world, &self.observations, movement, dt)?,
                 None => BTreeMap::new(),
             };
+            if let Some(village) = &mut self.village {
+                village.update(dt, world, movement, &mut self.behaviors, self.battle.as_ref())?;
+            }
             if let Some(observations) = &mut self.obstacle_observations {
                 for request in observations
                     .reactions(movement, world)
@@ -765,6 +805,9 @@ impl GamePlugin for Traversal {
                 }
             }
             let frame = movement.update(world, dt)?;
+            if let Some(village) = &self.village {
+                village.animate(world)?;
+            }
             if let Some(battle) = &mut self.battle {
                 battle.resolve_attacks(world)?;
             }

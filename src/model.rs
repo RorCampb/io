@@ -7,19 +7,38 @@ use io_types::AppearanceId;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+mod combat;
 
 pub struct GpuTexture {
     pub image: std::sync::Arc<io_assets::Texture>,
     pub srgb: bool,
 }
+pub struct FoliageInstance {
+    pub id: u64,
+    pub transform: [f32; 16],
+    pub bounds: io_types::Bounds,
+}
+pub struct FoliageBatch {
+    pub bounds: io_types::Bounds,
+    pub instances: Vec<FoliageInstance>,
+    pub bake_distance: Option<f32>,
+}
 pub struct ModelLibrary {
     pub config: SceneConfig,
     pub models: Vec<std::sync::Arc<Model>>,
+    rigs: Vec<io_assets::contract::RigBindings>,
     pub textures: Vec<GpuTexture>,
     pub model_parts: Vec<Vec<io_assets::MaterialPart>>,
     pub names: HashMap<String, u32>,
     pub appearances: Vec<Appearance>,
     pub appearance_names: HashMap<String, AppearanceId>,
+    pub foliage: HashMap<u64, FoliageBatch>,
+}
+fn foliage_random(seed: u64, cell: u64, channel: u64) -> f32 {
+    let mut x=seed.wrapping_add(cell.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_add(channel.wrapping_mul(0xd1b54a32d192ed03));
+    x=(x^(x>>30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x=(x^(x>>27)).wrapping_mul(0x94d049bb133111eb);
+    ((x^(x>>31))>>40) as f32 / 16_777_216.
 }
 impl ModelLibrary {
     pub fn global() -> Result<&'static Self, &'static str> {
@@ -65,6 +84,7 @@ impl ModelLibrary {
             config.appearances.extend(appearances);
         }
         let mut models = Vec::new();
+        let mut rigs = Vec::new();
         let mut textures: Vec<GpuTexture> = Vec::new();
         let mut shared_images = HashMap::<std::sync::Arc<io_assets::Texture>, std::sync::Arc<io_assets::Texture>>::new();
         let mut texture_ids = HashMap::<(std::sync::Arc<io_assets::Texture>, bool), u32>::new();
@@ -78,7 +98,7 @@ impl ModelLibrary {
                 MeshSource::File(file) => load_model(&directory.join(file))?,
                 MeshSource::Builtin(BuiltinMesh::Box) => Model::unit_box(),
             };
-            asset.validate_model(&model)?;
+            rigs.push(asset.resolve_model(&model)?);
             model.intern_textures(|image| {
                 let shared = shared_images.entry(image.clone()).or_insert(image).clone();
                 (0, shared)
@@ -130,15 +150,83 @@ impl ModelLibrary {
                 AppearanceId(u32::try_from(appearances.len()).map_err(|_| "too many appearances")?),
             );
         }
+        // The grass shader can move a blade by up to 0.8 world units. Include
+        // that motion in visibility bounds so patch edges do not pop during wind.
+        for appearance in &mut appearances {
+            if appearance.states.iter().flat_map(|group| &group.variants)
+                .any(|variant| config.assets[variant.mesh_id as usize-1].vegetation) {
+                let padding = io_types::Vec3::new(1.,1.,1.);
+                appearance.render_bounds.min = appearance.render_bounds.min - padding;
+                appearance.render_bounds.max = appearance.render_bounds.max + padding;
+            }
+        }
+        let terrain=config.terrain.as_ref().map(|t|t.resolve()).transpose()?;
+        let mut foliage=HashMap::new();
+        let mut next_id=u64::try_from(config.items.len()).map_err(|_|"too many world items")?+1;
+        for (index,spec) in config.items.iter().enumerate() {
+            let Some(grid)=&spec.foliage else {continue};
+            if spec.motion.is_some() || spec.animation.is_some() || spec.physics_body.is_some() || spec.collider.is_some() ||
+               spec.character_body.is_some() || spec.rotation_xyzw.is_some() || spec.yaw_degrees!=0. || spec.scale!=[1.;3] {
+                return Err(format!("foliage batch {} must be a static, unrotated world item",spec.name));
+            }
+            let appearance_id=match (&spec.asset,&spec.appearance) {
+                (Some(name),None)=>AppearanceId(*names.get(name).ok_or_else(||format!("unknown asset: {name}"))?),
+                (None,Some(name))=>*appearance_names.get(name).ok_or_else(||format!("unknown appearance: {name}"))?,
+                _=>return Err(format!("foliage batch {} needs exactly one asset or appearance",spec.name)),
+            };
+            let appearance=&appearances[appearance_id.0 as usize-1];
+            if !config.assets[appearance.base_mesh as usize-1].vegetation || models[appearance.base_mesh as usize-1].joint_count()!=0 ||
+               appearance.states.iter().flat_map(|s|&s.variants).any(|v|config.assets[v.mesh_id as usize-1].casts_shadows) {
+                return Err(format!("foliage batch {} needs an unskinned, non-shadow-casting vegetation appearance",spec.name));
+            }
+            let n=grid.grid_size as usize;
+            if grid.bake_distance.is_some_and(|d| !d.is_finite() || d <= 0.) {
+                return Err(format!("invalid foliage bake distance: {}", spec.name));
+            }
+            if n==0 || n>128 || grid.yaw_steps>360 || !grid.spacing.is_finite() || grid.spacing<=0. || !grid.jitter.is_finite() || grid.jitter<0. || grid.jitter>grid.spacing*0.5 ||
+               !grid.scale_variation.is_finite() || !(0. ..1.).contains(&grid.scale_variation) || grid.instance_scale.iter().any(|v|!v.is_finite()||*v<=0.) ||
+               grid.mask.len()!=(n*n).div_ceil(32) || !grid.mask.iter().any(|v|*v!=0) {
+                return Err(format!("invalid seeded foliage grid: {}",spec.name));
+            }
+            if n*n%32!=0 && grid.mask.last().is_some_and(|v|v >> (n*n%32)!=0) {return Err(format!("foliage mask exceeds grid: {}",spec.name))}
+            let base=io_types::Vec3::new(config.origin[0]+spec.position[0],config.origin[1]+spec.position[1],config.origin[2]+spec.position[2]);
+            let mut bounds=None;let mut instances=Vec::new();
+            for cell in 0..n*n {
+                if grid.mask[cell/32] & (1u32<<(cell%32))==0 {continue}
+                let x=(cell%n) as f32*grid.spacing+grid.spacing*0.5+(foliage_random(grid.seed,cell as u64,0)*2.-1.)*grid.jitter;
+                let y=(cell/n) as f32*grid.spacing+grid.spacing*0.5+(foliage_random(grid.seed,cell as u64,1)*2.-1.)*grid.jitter;
+                let z=if let (Some(field),Some(t))=(&terrain,&config.terrain){
+                    let tx=(base.x+x).clamp(t.origin[0],t.origin[0]+t.spacing*(t.width-1) as f32);
+                    let ty=(base.y+y).clamp(t.origin[1],t.origin[1]+t.spacing*(t.depth-1) as f32);
+                    field.height(tx,ty).ok_or("foliage terrain sample failed")?-base.z
+                }else{0.};
+                let angle=foliage_random(grid.seed,cell as u64,2);
+                let yaw=if grid.yaw_steps>0 {(angle*grid.yaw_steps as f32).floor()*std::f32::consts::TAU/grid.yaw_steps as f32}
+                    else if grid.random_yaw {angle*std::f32::consts::TAU}else{0.};
+                let factor=1.+(foliage_random(grid.seed,cell as u64,3)*2.-1.)*grid.scale_variation;
+                let scale=io_types::Vec3::new(grid.instance_scale[0]*factor,grid.instance_scale[1]*factor,grid.instance_scale[2]*factor);
+                let transform=io_world::Transform::new(io_types::Vec3::new(x,y,z),scale,yaw)?;
+                let b=transform.bounds(appearance.render_bounds);
+                bounds=Some(bounds.map_or(b,|old:io_types::Bounds|old.union(b)));
+                instances.push(FoliageInstance{id:next_id,transform:transform.matrix(transform.anchor,transform.rotation),bounds:b});
+                next_id=next_id.checked_add(1).ok_or("too many foliage instances")?;
+            }
+            foliage.insert(index as u64+1,FoliageBatch{bounds:bounds.ok_or("empty foliage grid")?,instances,bake_distance:grid.bake_distance});
+        }
         Ok(Self {
             config,
             models,
+            rigs,
             textures,
             model_parts,
             names,
             appearances,
             appearance_names,
+            foliage,
         })
+    }
+    pub(crate) fn rig(&self, id: u32) -> Option<&io_assets::contract::RigBindings> {
+        self.rigs.get(id.checked_sub(1)? as usize)
     }
     pub fn mesh(&self, id: u32) -> Option<&Model> {
         id.checked_sub(1)

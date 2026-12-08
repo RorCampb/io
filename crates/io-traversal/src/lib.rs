@@ -11,7 +11,7 @@ use crate::navigation::{Navigation, RouteProvider};
 pub use contracts::*;
 pub use executor::*;
 pub use follower::RouteFollower;
-use io_game::PluginWorld;
+use io_game::{PluginWorld, Tick};
 use io_types::Envelope;
 use io_world::WorldView;
 pub use planning::{PlanningMode, PlanningStats};
@@ -32,7 +32,7 @@ impl<D: TraversalExecutor> Movement<D> {
         bindings: Vec<B>,
         world: &dyn WorldView,
     ) -> Result<Self, String> {
-        if !(1..=128).contains(&budget) {
+        if !EXPANSIONS_PER_TICK.contains(&budget) {
             return Err("invalid movement budget".into());
         }
         let mut ids = std::collections::HashSet::new();
@@ -172,7 +172,7 @@ impl<D: TraversalExecutor> Movement<D> {
         Ok(next)
     }
     pub fn before_step<E>(&mut self, world: &mut PluginWorld<E>, dt: f32) -> Result<(), Error> {
-        if !dt.is_finite() || dt <= 0. || dt > 0.25 {
+        if !Tick::is_valid_duration(dt) {
             return Err(Error::InvalidInput);
         }
         self.validate(world)?;
@@ -206,7 +206,7 @@ impl<D: TraversalExecutor> Movement<D> {
         world: &mut PluginWorld<E>,
         dt: f32,
     ) -> Result<MovementFrame<D::Feedback, D::Event>, Error> {
-        if !dt.is_finite() || dt <= 0. || dt > 0.25 {
+        if !Tick::is_valid_duration(dt) {
             return Err(Error::InvalidInput);
         }
         self.validate(world)?;

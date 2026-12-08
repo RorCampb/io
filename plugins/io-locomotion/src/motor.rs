@@ -297,7 +297,7 @@ impl Motor {
         dt: f32,
     ) -> Result<Vec<MotionEvent>, Error> {
         let (w, prepared) = frame.into_parts();
-        if !dt.is_finite() || dt <= 0. || dt > 0.25 {
+        if !io_game::Tick::is_valid_duration(dt) {
             return Err(Error::InvalidInput);
         }
         self.validate(w)?;

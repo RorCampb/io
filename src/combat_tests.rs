@@ -721,6 +721,28 @@ fn combat_overlay_preserves_running_position_and_lower_body_pose() {
 }
 
 #[test]
+fn combat_npc_proposal_drives_windup_and_never_owns_player_input() {
+    use io_playground::combat::{ActionPhase, MeleeChoice};
+    let (mut world, mut game, player, enemy) = setup();
+    for _ in 0..600 {
+        step(&mut world, &mut game, 1);
+        let combat = game.traversal().unwrap().combat().unwrap();
+        assert_eq!(combat.melee_choice(player), None);
+        if combat.melee_choice(enemy) == Some(MeleeChoice::Punch) {
+            assert_eq!(
+                combat.action_phase(enemy, world.animation_time()),
+                Some(ActionPhase::Windup)
+            );
+            step(&mut world, &mut game, 1);
+            let combat = game.traversal().unwrap().combat().unwrap();
+            assert_ne!(combat.melee_choice(enemy), Some(MeleeChoice::Punch));
+            return;
+        }
+    }
+    panic!("guard never chose an attack");
+}
+
+#[test]
 fn combat_block_reduces_an_enemy_hit_and_has_a_finite_duration() {
     let (mut world, mut game, player, _) = setup();
     for _ in 0..600 {
@@ -1072,7 +1094,7 @@ fn weapon_lab_imports_sword_clips_and_preserves_original_clip_timing() {
     for (name, expected) in [
         ("running_in_place", 0.7),
         ("punching", 1.0333333),
-        ("2hand_idle", 4.7666667),
+        ("2hand_idle", 4.766_667),
         ("stable_sword_inward_slash", 2.2),
         ("stable_sword_outward_slash", 2.0333333),
     ] {

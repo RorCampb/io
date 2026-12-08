@@ -90,7 +90,7 @@ mod tests {
             }),
             CommandOutcome::Rejected(CommandError::InvalidValue)
         );
-        assert_eq!(world.items(), &[item.clone()]);
+        assert!(world.items().iter().eq([&item]));
         let frozen = world.snapshot();
         let mut direct = World::new(world.space().clone(), vec![item]);
         let impulse = Vec3::new(2., 0., 0.);

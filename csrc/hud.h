@@ -1,13 +1,14 @@
 #ifndef IO_HUD_H
 #define IO_HUD_H
 #include "io.h"
-enum { HUD_LINE_COUNT=6, HUD_LINE_LENGTH=48 };
+enum { HUD_LINE_COUNT=7, HUD_LINE_LENGTH=48 };
 
 typedef struct Hud {
     unsigned int program,vao,vbo;
     int viewport_uniform,vertices,width,height;
     bool dirty,sampling,measured,worker;
     double sample_start,fps,simulation_hz;
+    double last_presented,interval_worst_ms,frame_worst_ms;
     uint64_t sample_frames,start_tick;
     IoWorkerStats stats;
     uint32_t tick_hz;

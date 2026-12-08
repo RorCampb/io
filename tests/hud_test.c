@@ -10,6 +10,7 @@ int main(void){
     assert(strcmp(lines[3],"BUDGET -- MS")==0);
     assert(strcmp(lines[4],"FRAME -- MS")==0);
     assert(strcmp(lines[5],"UPDATE SYNC")==0);
+    assert(strcmp(lines[6],"WORST -- MS")==0);
     hud_set_tick_hz(&hud,144);hud_lines(&hud,lines);
     assert(strcmp(lines[3],"BUDGET 6.944 MS")==0);
     IoWorkerStats worker={.status=1};
@@ -23,10 +24,12 @@ int main(void){
     hud_lines(&hud,lines);assert(strcmp(lines[0],"FPS 60.0")==0);
     assert(strcmp(lines[2],"AGE 12 MS")==0);
     assert(strcmp(lines[4],"FRAME 16.667 MS")==0);
+    assert(strcmp(lines[6],"WORST 16.67 MS")==0);
     hud_presented(&hud,12.,&worker);
     assert(hud.fps<1 && hud.simulation_hz==0.);
     hud_lines(&hud,lines);assert(strcmp(lines[3],"BUDGET 6.944 MS")==0);
     assert(strcmp(lines[5],"UPDATE STALLED")==0);
+    assert(hud.frame_worst_ms>1400.);
     worker.status=3;hud_presented(&hud,13.,&worker);hud_lines(&hud,lines);
     assert(strcmp(lines[1],"SIM STOPPED")==0);
     assert(strcmp(lines[5],"UPDATE STOPPED")==0);

@@ -3,7 +3,8 @@
 ## Ownership
 
 - `io-game`: existing `GamePlugin`/`Session` lifecycle and checked world access.
-- `io-traversal`: generic route planning, Item bindings, objective tickets and execution contracts.
+- [`io-planning`](planning.md) owns incremental A* search and plan reconstruction.
+- `io-traversal` owns route rules, Item bindings, objective tickets and execution contracts.
 - `plugins/io-locomotion`: optional upright-body movement, surface/jump/step providers and animation.
 - `io-world`: authoritative Items, geometry queries and physics.
 - Your plugin: capabilities, action meanings, observations and gameplay reactions.
@@ -20,7 +21,8 @@ been merged into `io-traversal::navigation`; there is no humanoid feature in cor
 
 | Location | Responsibility |
 | --- | --- |
-| `crates/io-traversal/src/navigation/` | `Waypoint<A>`, `Agent<P>`, route storage/progress, search, `RouteProvider` |
+| `crates/io-traversal/src/navigation/` | `Waypoint<A>`, `Agent<P>`, route storage/progress, `RouteProvider` |
+| `crates/io-traversal/src/navigation/search.rs` | Adapts route connections, clearance checks and temporary blockers to the shared planner |
 | `crates/io-traversal/src/coordinator.rs` | Internal `RouteCoordinator<D>`: one Item's goal, ticket, retries and action lifecycle |
 | `crates/io-traversal/src/planning.rs` | Bounded background search jobs and checked completions, not another executor |
 | `crates/io-traversal/src/executor.rs` | `TraversalExecutor` trait: the plugin contract, not an extra runtime object |
@@ -194,7 +196,7 @@ provider, route and executor, not separate navigation implementations.
    consume the existing published render state; no second renderer buffer is added.
 
 Cancellation/replacement discards superseded work. A full queue defers submission;
-it never blocks the tick, and capacity is checked before copying the world snapshot.
+it never blocks the tick. Capacity is checked before retaining a shared world version.
 Admission uses the existing actor round-robin: at 60 Hz, 256 bindings can take
 about 4.3 seconds to receive their first submission opportunity, even before search
 latency or queue saturation. This is not a guarantee of prompt routes at any scale.

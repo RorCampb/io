@@ -14,6 +14,9 @@ use std::{
 
 #[derive(serde::Serialize)]
 pub struct WorkerProbe {
+    #[cfg(feature = "snapshot-profiling")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshot_profile: Option<SnapshotProfile>,
     pub movers: Vec<TravelSample>,
     pub navigation_revisions: u64,
     pub planning: Option<io_traversal::PlanningStats>,
@@ -42,6 +45,15 @@ pub struct WorkerProbe {
     pub min_visible: usize,
     pub max_visible: usize,
     pub cpu_frames_over_16_67_ms: usize,
+}
+
+#[cfg(feature = "snapshot-profiling")]
+#[derive(serde::Serialize)]
+pub struct SnapshotProfile {
+    pub warmup_frames: usize,
+    pub measured_frames: usize,
+    pub measurement_wall_seconds: f64,
+    pub events: Vec<io_profiler::Event>,
 }
 
 #[derive(serde::Serialize)]
@@ -167,9 +179,24 @@ fn timings(mut values: Vec<f64>) -> (f64, f64) {
 }
 
 pub fn probe_worker(path: &Path, frames: usize) -> Result<WorkerProbe, String> {
-    if !(1..=36000).contains(&frames) {
+    probe_impl(path,frames,0,false)
+}
+
+#[cfg(feature = "snapshot-profiling")]
+pub fn probe_worker_profiled(path: &Path, frames: usize, warmup: usize) -> Result<WorkerProbe, String> {
+    io_profiler::set_role(io_profiler::Role::Reader);
+    let result=probe_impl(path,frames,warmup,true);
+    if io_profiler::enabled() { drop(io_profiler::stop_and_take()); }
+    result
+}
+
+fn probe_impl(path: &Path, frames: usize, warmup: usize, profile: bool) -> Result<WorkerProbe, String> {
+    let total=frames.checked_add(warmup).ok_or("frame count overflow")?;
+    if !(1..=36000).contains(&total) {
         return Err("frames must be 1..36000".into());
     }
+    #[cfg(not(feature = "snapshot-profiling"))]
+    let _=profile;
     let library = ModelLibrary::load(path)?;
     let world = crate::demo::world(&library)?;
     let c = &library.config.camera;
@@ -228,8 +255,19 @@ pub fn probe_worker(path: &Path, frames: usize) -> Result<WorkerProbe, String> {
     let mut observed_ticks = Vec::new();
     let period = Duration::from_secs_f64(1. / 60.);
     let mut deadline = started;
-    for serial in 1..=frames {
+    #[cfg(feature = "snapshot-profiling")]
+    let mut profile_start=None;
+    for serial in 1..=total {
+        #[cfg(feature = "snapshot-profiling")]
+        if profile && serial==warmup+1 {
+            io_profiler::start();
+            profile_start=Some(Instant::now());
+        }
         let begin = Instant::now();
+        #[cfg(feature = "snapshot-profiling")]
+        io_profiler::with_context(io_profiler::Context::Reader, ||
+            io_profiler::measure(io_profiler::Phase::PollSnapshot, || worker.poll_snapshot()));
+        #[cfg(not(feature = "snapshot-profiling"))]
         worker.poll_snapshot();
         if worker.status() != Status::Running {
             return Err(format!("worker stopped: {:?}", worker.status()));
@@ -296,6 +334,17 @@ pub fn probe_worker(path: &Path, frames: usize) -> Result<WorkerProbe, String> {
         }
         max_age = max_age.max(snapshot.completed_at.elapsed().as_secs_f64() * 1000.);
         let building = Instant::now();
+        #[cfg(feature = "snapshot-profiling")]
+        io_profiler::with_context(io_profiler::Context::Reader, || io_profiler::measure(io_profiler::Phase::PrepareFrame, || frame.build(
+            &snapshot.world,
+            &camera,
+            serial as u64,
+            &library,
+            worker.alpha(Instant::now()),
+            &snapshot.active,
+            false,
+        )))?;
+        #[cfg(not(feature = "snapshot-profiling"))]
         frame.build(
             &snapshot.world,
             &camera,
@@ -319,7 +368,9 @@ pub fn probe_worker(path: &Path, frames: usize) -> Result<WorkerProbe, String> {
     let (poll_mean_ms, poll_p95_ms) = timings(poll);
     let (prepare_mean_ms, prepare_p95_ms) = timings(prepare);
     let snapshot = &worker.current;
-    Ok(WorkerProbe {
+    let mut result=WorkerProbe {
+        #[cfg(feature = "snapshot-profiling")]
+        snapshot_profile: None,
         movers,
         navigation_revisions: snapshot
             .world
@@ -358,7 +409,7 @@ pub fn probe_worker(path: &Path, frames: usize) -> Result<WorkerProbe, String> {
             .unwrap_or_default(),
         observed_ticks,
         tick_hz: timing.tick_hz(),
-        frames,
+        frames:total,
         world_items: snapshot.world.items().len(),
         published_poses: snapshot
             .world
@@ -392,7 +443,20 @@ pub fn probe_worker(path: &Path, frames: usize) -> Result<WorkerProbe, String> {
         min_visible,
         max_visible,
         cpu_frames_over_16_67_ms: over_budget,
-    })
+    };
+    #[cfg(feature = "snapshot-profiling")]
+    if profile {
+        drop(worker);
+        let events=io_profiler::stop_and_take();
+        result.snapshot_profile=Some(SnapshotProfile {
+            warmup_frames:warmup, measured_frames:frames,
+            measurement_wall_seconds:profile_start.expect("profile started").elapsed().as_secs_f64(),
+            events,
+        });
+    }
+    #[cfg(not(feature = "snapshot-profiling"))]
+    { let _=&mut result; }
+    Ok(result)
 }
 
 #[cfg(test)]

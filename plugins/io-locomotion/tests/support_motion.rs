@@ -1,3 +1,8 @@
+#![allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "the test harness hosts the plugin"
+)]
 //! The real character motor in a developer plugin, without the grid planner.
 use io_game::{GamePlugin, PluginInfo, PluginWorld, Session, Tick};
 use io_locomotion::{
@@ -20,10 +25,7 @@ impl GamePlugin for SharedPair {
     type Event = ();
     type Error = Error;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "shared-motors",
-            version: 1,
-        }
+        PluginInfo::new("shared-motors")
     }
     fn validate(&self, world: &dyn WorldView) -> Result<(), Error> {
         self.first.validate(world)?;
@@ -108,10 +110,7 @@ impl GamePlugin for MotorDemo {
     type Event = ();
     type Error = Error;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "support-motor-test",
-            version: 1,
-        }
+        PluginInfo::new("support-motor-test")
     }
     fn validate(&self, world: &dyn WorldView) -> Result<(), Error> {
         self.motor.validate(world)
@@ -590,10 +589,7 @@ impl GamePlugin for NavigatorDemo {
     type Event = ();
     type Error = Error;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "surface-navigation-test",
-            version: 1,
-        }
+        PluginInfo::new("surface-navigation-test")
     }
     fn validate(&self, world: &dyn WorldView) -> Result<(), Error> {
         self.movement.validate(world)

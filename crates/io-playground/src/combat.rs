@@ -16,17 +16,20 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
 };
+mod decisions;
+pub use decisions::MeleeChoice;
 pub mod weapon;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CombatSettings {
     pub weapon: Option<weapon::WeaponSettings>,
-    pub punch_clip: String,
-    pub block_clip: String,
-    pub torso_bone: String,
-    pub hand_bone: String,
-    pub aim_bone: String,
+    /// Optional scene overrides. The host resolves these before registration.
+    pub punch_clip: Option<String>,
+    pub block_clip: Option<String>,
+    pub torso_bone: Option<String>,
+    pub hand_bone: Option<String>,
+    pub aim_bone: Option<String>,
     pub hand_radius: f32,
     pub punch_start_seconds: f32,
     pub speed: f32,
@@ -47,11 +50,11 @@ impl Default for CombatSettings {
     fn default() -> Self {
         Self {
             weapon: None,
-            punch_clip: "punching".into(),
-            block_clip: "body_block".into(),
-            torso_bone: "mixamorig:Spine".into(),
-            hand_bone: "mixamorig:LeftHand".into(),
-            aim_bone: "mixamorig:LeftArm".into(),
+            punch_clip: None,
+            block_clip: None,
+            torso_bone: None,
+            hand_bone: None,
+            aim_bone: None,
             hand_radius: 0.09,
             punch_start_seconds: 0.15,
             speed: 1.8,
@@ -75,11 +78,16 @@ impl CombatSettings {
         if let Some(weapon) = &self.weapon {
             weapon.validate()?;
         }
-        if self.punch_clip.is_empty()
-            || self.block_clip.is_empty()
-            || self.torso_bone.is_empty()
-            || self.hand_bone.is_empty()
-            || self.aim_bone.is_empty()
+        if [
+            &self.punch_clip,
+            &self.block_clip,
+            &self.torso_bone,
+            &self.hand_bone,
+            &self.aim_bone,
+        ]
+        .into_iter()
+        .flatten()
+        .any(String::is_empty)
             || self.damage == 0
             || self.damage > 10000
             || [
@@ -193,14 +201,64 @@ struct HandSample {
     time: f64,
     point: Vec3,
 }
+/// Actor-specific handles resolved against the supplied model at the asset boundary.
+pub struct CombatBinding {
+    pub actor: u64,
+    pub model: Arc<Model>,
+    pub rig: CombatRig,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CombatRig {
+    pub torso: usize,
+    pub aim: usize,
+    pub hand: usize,
+    pub punch: usize,
+    pub block: usize,
+    pub weapon: Option<weapon::WeaponBinding>,
+}
+
+impl CombatRig {
+    fn validate(self, model: &Model, armed: bool) -> Result<(), String> {
+        let skeleton = model.skeleton().map_err(|e| e.to_string())?;
+        let parent = |id: usize| skeleton.nodes().get(id).and_then(|n| n.parent);
+        let descendant = |child, ancestor| {
+            let mut next = parent(child);
+            while let Some(node) = next {
+                if node == ancestor {
+                    return true;
+                }
+                next = parent(node);
+            }
+            false
+        };
+        if !descendant(self.aim, self.torso) || !descendant(self.hand, self.aim) {
+            return Err("combat aim bone must lie between torso and hand".into());
+        }
+        let count = model.clips().len();
+        if self.punch >= count || self.block >= count {
+            return Err("invalid combat clip binding".into());
+        }
+        if self.weapon.is_some() != armed {
+            return Err("weapon binding does not match combat settings".into());
+        }
+        if let Some(weapon) = self.weapon {
+            if parent(self.hand) != Some(weapon.elbow) || parent(weapon.elbow) != Some(self.aim) {
+                return Err("weapon needs an upper-arm/elbow/hand chain".into());
+            }
+            weapon.validate(count)?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone)]
 struct Fighter {
+    melee: Option<decisions::Melee>,
     model: Arc<Model>,
     signal: Arc<Mutex<Signal>>,
     installed: bool,
-    punch: usize,
-    block: usize,
-    weapon_clips: Option<[usize; 3]>,
+    rig: CombatRig,
     until: f64,
     ready: f64,
     blocking: bool,
@@ -208,6 +266,9 @@ struct Fighter {
     strike_end: f64,
 }
 impl Fighter {
+    fn weapon_clips(&self) -> Option<weapon::WeaponClips> {
+        self.rig.weapon?.clips
+    }
     fn accepts(&self, block: bool, time: f64) -> bool {
         (self.blocking && !block) || time >= self.ready
     }
@@ -256,39 +317,16 @@ impl Combat {
     pub fn new(
         settings: CombatSettings,
         player: u64,
-        models: Vec<(u64, Arc<Model>)>,
+        bindings: Vec<CombatBinding>,
         world: &dyn WorldView,
     ) -> Result<Self, String> {
         settings.validate()?;
         let mut fighters = BTreeMap::new();
-        for (id, model) in models {
-            let find = |name: &str| {
-                model
-                    .clips()
-                    .iter()
-                    .position(|c| c.name() == name)
-                    .ok_or_else(|| format!("missing combat clip {name}"))
-            };
-            let punch = find(&settings.punch_clip)?;
-            let block = find(&settings.block_clip)?;
-            let weapon_clips = if id == player {
-                match settings
-                    .weapon
-                    .as_ref()
-                    .and_then(|w| w.idle_clip.as_ref().map(|idle| (w, idle)))
-                {
-                    Some((w, idle)) => Some([
-                        find(idle)?,
-                        find(w.left_clip.as_ref().ok_or("missing left weapon clip")?)?,
-                        find(w.right_clip.as_ref().ok_or("missing right weapon clip")?)?,
-                    ]),
-                    None => None,
-                }
-            } else {
-                None
-            };
+        let melee = decisions::Melee::new()?;
+        for CombatBinding { actor: id, model, rig } in bindings {
+            rig.validate(&model, id == player && settings.weapon.is_some())?;
             if f64::from(settings.impact_seconds + settings.strike_seconds)
-                >= f64::from(model.clips()[punch].duration() - settings.punch_start_seconds)
+                >= f64::from(model.clips()[rig.punch].duration() - settings.punch_start_seconds)
                     / f64::from(settings.speed)
             {
                 return Err("combat strike must end before punch completion".into());
@@ -296,57 +334,14 @@ impl Combat {
             if world.item(id).is_none_or(|i| i.durability.is_none()) {
                 return Err("combat actors need durability".into());
             }
-            if !model
-                .skeleton()
-                .map_err(|e| e.to_string())?
-                .nodes()
-                .iter()
-                .any(|n| n.name.as_deref() == Some(&settings.torso_bone))
-            {
-                return Err("missing combat torso binding".into());
-            }
-            if model
-                .skeleton()
-                .map_err(|e| e.to_string())?
-                .node(&settings.hand_bone)
-                .is_none()
-            {
-                return Err("missing combat hand binding".into());
-            }
-            let skeleton = model.skeleton().map_err(|e| e.to_string())?;
-            let aim_root = skeleton
-                .node(&settings.aim_bone)
-                .ok_or("missing combat aim binding")?;
-            let torso = skeleton
-                .node(&settings.torso_bone)
-                .ok_or("missing combat torso binding")?;
-            let descendant = |child: usize, ancestor: usize| {
-                let mut next = skeleton.nodes()[child].parent;
-                while let Some(node) = next {
-                    if node == ancestor {
-                        return true;
-                    }
-                    next = skeleton.nodes()[node].parent;
-                }
-                false
-            };
-            if !descendant(aim_root, torso)
-                || !descendant(
-                    skeleton.node(&settings.hand_bone).ok_or("missing hand")?,
-                    aim_root,
-                )
-            {
-                return Err("combat aim bone must lie between torso and hand".into());
-            }
             fighters.insert(
                 id,
                 Fighter {
+                    melee: (id != player).then(|| melee.clone()),
                     model,
                     signal: Arc::new(Mutex::new(Signal::default())),
                     installed: false,
-                    punch,
-                    block,
-                    weapon_clips,
+                    rig,
                     until: 0.,
                     ready: 0.,
                     blocking: false,
@@ -375,6 +370,9 @@ impl Combat {
     }
     pub fn has_weapon(&self) -> bool {
         self.weapon_item.is_some()
+    }
+    pub fn weapon_hand(&self) -> Option<usize> {
+        self.weapon_item.map(|_| self.fighters[&self.player].rig.hand)
     }
     /// The currently selected imported swing and its requested playback duration.
     pub fn weapon_animation(&self) -> Option<(String, f32)> {
@@ -421,6 +419,10 @@ impl Combat {
             .hand
             .map(|h| h.point)
     }
+    /// Decision from the latest simulation tick. Execution phase is separate.
+    pub fn melee_choice(&self, actor: u64) -> Option<MeleeChoice> {
+        self.fighters.get(&actor)?.melee.as_ref()?.last
+    }
     pub fn action_phase(&self, actor: u64, time: f64) -> Option<ActionPhase> {
         self.fighters.get(&actor).map(|f| f.phase(time))
     }
@@ -457,14 +459,13 @@ impl Combat {
                 continue;
             }
             let skeleton = fighter.model.skeleton().map_err(|_| Error::InvalidWorld)?;
-            let node = skeleton
-                .nodes()
-                .iter()
-                .position(|n| n.name.as_deref() == Some(&self.settings.torso_bone))
-                .ok_or(Error::InvalidWorld)?;
+            let node = fighter.rig.torso;
+            let skeleton_id = skeleton.id();
             let mut collider = Collider::new(ColliderShape::Sphere { radius: 0.2 });
             collider.offset = Vec3::new(0., 0., 0.12);
-            let rig = if let Some(rig) = rigs.iter().find(|r| r.skeleton().id() == skeleton.id()) {
+            let rig = if let Some(rig) = rigs.iter().find(|r| {
+                r.skeleton().id() == skeleton_id && r.definitions()[0].node == node
+            }) {
                 rig.clone()
             } else {
                 let rig = PartRig::new(
@@ -492,7 +493,7 @@ impl Combat {
                 .model
                 .sample_local_pose(
                     Some(PoseSample {
-                        clip: fighter.punch,
+                        clip: fighter.rig.punch,
                         time: self.settings.punch_start_seconds
                             + (self.settings.impact_seconds + self.settings.strike_seconds * 0.5)
                                 * self.settings.speed,
@@ -506,29 +507,15 @@ impl Combat {
                 )
                 .map_err(|_| Error::InvalidWorld)?;
             let _ = reference;
-            let hand = skeleton
-                .node(&self.settings.hand_bone)
-                .ok_or(Error::InvalidWorld)?;
-            let weapon = if id == self.player {
-                self.settings
-                    .weapon
-                    .as_ref()
-                    .map(|settings| {
-                        weapon::WeaponPose::new(
-                            settings.clone(),
-                            &skeleton,
-                            &self.settings.aim_bone,
-                            &self.settings.hand_bone,
-                        )
-                    })
-                    .transpose()
-                    .map_err(|_| Error::InvalidWorld)?
-            } else {
-                None
-            };
+            let hand = fighter.rig.hand;
+            let weapon = fighter.rig.weapon.zip(self.settings.weapon.as_ref()).map(
+                |(binding, settings)| {
+                    weapon::WeaponPose::new(settings.clone(), fighter.rig.aim, hand, binding)
+                },
+            );
             let source = CombatPose {
-                armed: id == self.player && self.settings.weapon.is_some(),
-                weapon_idle: fighter.weapon_clips.map(|clips| clips[0]),
+                armed: weapon.is_some(),
+                weapon_idle: fighter.weapon_clips().map(|clips| clips.idle),
                 base: ClipPoseStage::new(fighter.model.clone()),
                 model: fighter.model.clone(),
                 scratch: fighter.model.pose_workspace(),
@@ -558,9 +545,7 @@ impl Combat {
                 weapon_blend_start: 0.,
                 sampled: false,
                 torso: node,
-                aim_root: skeleton
-                    .node(&self.settings.aim_bone)
-                    .ok_or(Error::InvalidWorld)?,
+                aim_root: fighter.rig.aim,
                 globals: Vec::new(),
                 reference_pose,
                 predicted: PoseBuffer::new(skeleton.clone()),
@@ -568,15 +553,10 @@ impl Combat {
             };
             let stage = ReactionPose {
                 weapon,
-                weapon_length: (id == self.player)
-                    .then(|| self.settings.weapon.as_ref().map(|w| w.length))
-                    .flatten(),
                 animation: PhysicalAnimation::new(source, parts),
                 part,
                 signal: fighter.signal.clone(),
-                hand_node: skeleton
-                    .node(&self.settings.hand_bone)
-                    .ok_or(Error::InvalidWorld)?,
+                hand_node: hand,
                 globals: Vec::new(),
                 previous_hand: None,
                 hand_radius: self.settings.hand_radius,
@@ -599,32 +579,9 @@ impl Combat {
                             item,
                             io_world::JointAttachment::new(
                                 id,
-                                fighter
-                                    .model
-                                    .skeleton()
-                                    .map_err(|_| Error::InvalidWorld)?
-                                    .id(),
+                                skeleton_id,
                                 hand,
-                                if fighter.weapon_clips.is_some() {
-                                    io_types::pose::LocalPose {
-                                        translation: io_types::Vec3::new(
-                                            weapon::PALM_OFFSET.x,
-                                            weapon::PALM_OFFSET.y,
-                                            weapon::PALM_OFFSET.z,
-                                        ),
-                                        rotation: io_types::Rotation::from_xyzw(
-                                            glam::Quat::from_rotation_arc(
-                                                glam::Vec3::Y,
-                                                glam::Vec3::X,
-                                            )
-                                            .to_array(),
-                                        )
-                                        .map_err(|_| Error::InvalidWorld)?,
-                                        ..Default::default()
-                                    }
-                                } else {
-                                    io_types::pose::LocalPose::default()
-                                },
+                                fighter.rig.weapon.ok_or(Error::InvalidWorld)?.grip,
                             ),
                         )
                         .map_err(|_| Error::InvalidWorld)?;
@@ -701,8 +658,8 @@ impl Combat {
                     let duration = attack.duration() / settings.swing_speed;
                     signal.swing_force = Some((time, f64::from(duration), moving));
                     signal.last_weapon_attack = Some((attack, time + f64::from(duration) + 0.35));
-                    if let Some(clips) = self.fighters[&self.player].weapon_clips {
-                        let clip = clips[if horizontal < 0. { 1 } else { 2 }];
+                    if let Some(clips) = self.fighters[&self.player].weapon_clips() {
+                        let clip = clips.swing(horizontal);
                         signal.weapon_visual = Some(Visual {
                             clip,
                             start: time,
@@ -730,8 +687,8 @@ impl Combat {
                 signal.attack_held = true;
                 signal.combo_until = Some(time + f64::from(duration));
                 signal.swing_force = Some((time, f64::from(duration), attack.moving));
-                if let Some(clips) = fighter.weapon_clips {
-                    let clip = clips[if attack.horizontal < 0. { 1 } else { 2 }];
+                if let Some(clips) = fighter.weapon_clips() {
+                    let clip = clips.swing(attack.horizontal);
                     signal.weapon_visual = Some(Visual { clip, start: time, duration: f64::from(duration),
                         speed: fighter.model.clips()[clip].duration() / duration, offset: 0. });
                 }
@@ -791,7 +748,7 @@ impl Combat {
         if !fighter.accepts(block, time) || !alive(world, actor) {
             return Ok(());
         }
-        let clip = if block { fighter.block } else { fighter.punch };
+        let clip = if block { fighter.rig.block } else { fighter.rig.punch };
         let authored_duration = f64::from(
             fighter.model.clips()[clip].duration()
                 - if block {
@@ -861,33 +818,37 @@ impl Combat {
             }
         }
         for npc in squad {
+            let Some(fighter) = self.fighters.get_mut(&npc.actor) else { continue };
+            let can_block = fighter.accepts(true, time);
+            let can_punch = fighter.accepts(false, time);
+            let Some(melee) = &mut fighter.melee else { continue };
             if matches!(npc.phase, BattlePhase::Idle | BattlePhase::Preparing)
                 || !alive(world, npc.actor)
             {
+                melee.last = None;
                 continue;
             }
-            if let Some(threat) = self.pending.iter().find(|s| {
+            let threat = self.pending.iter().find(|s| {
                 s.attacker == self.player
                     && time < s.at
                     && distance(world, self.player, npc.actor) < self.settings.reach
-            }) {
-                // One deterministic roll per attack, independent of simulation frequency.
-                let roll = threat
-                    .sequence
-                    .wrapping_mul(6364136223846793005)
-                    .wrapping_add(npc.actor.wrapping_mul(1442695040888963407));
-                if time >= threat.at - f64::from(self.settings.impact_seconds) + 0.12
-                    && npc.age < 0.25
-                    && matches!(npc.source, Some(crate::ObservationSource::Direct { .. }))
-                    && (roll >> 32) as f64 / f64::from(u32::MAX)
-                        < f64::from(self.settings.guard_chance)
-                {
-                    self.begin(npc.actor, true, world, time)?;
-                }
-                continue;
-            }
-            if in_attack_range(world, npc.actor, self.player, self.settings.reach) {
-                self.begin(npc.actor, false, world, time)?;
+            });
+            let choice = melee.decide(time, decisions::Inputs {
+                actor: npc.actor,
+                attack: threat.map(|s| s.sequence),
+                reaction_due: threat.is_some_and(|s| {
+                    time >= s.at - f64::from(self.settings.impact_seconds) + 0.12
+                }),
+                fresh_direct: npc.age < 0.25
+                    && matches!(npc.source, Some(crate::ObservationSource::Direct { .. })),
+                guard_chance: self.settings.guard_chance,
+                can_block,
+                can_strike: can_punch && in_attack_range(world, npc.actor, self.player, self.settings.reach),
+            });
+            match choice {
+                Some(MeleeChoice::Block) => self.begin(npc.actor, true, world, time)?,
+                Some(MeleeChoice::Punch) => self.begin(npc.actor, false, world, time)?,
+                Some(MeleeChoice::Watch) | None => {}
             }
         }
         let mut remaining = Vec::new();
@@ -1250,7 +1211,6 @@ impl<'w, 'b> Stage<AnimationInput<'w, 'b>> for CombatPose {
 }
 struct ReactionPose {
     weapon: Option<weapon::WeaponPose>,
-    weapon_length: Option<f32>,
     animation: PhysicalAnimation<CombatPose>,
     part: PartHandle,
     signal: Arc<Mutex<Signal>>,
@@ -1263,7 +1223,7 @@ struct ReactionPose {
 impl<'w, 'b> Stage<AnimationInput<'w, 'b>> for ReactionPose {
     type Output = PoseFrame<'b>;
     type Error = PoseError;
-    fn run(&mut self, input: AnimationInput<'w, 'b>) -> Result<Self::Output, Self::Error> {
+    fn run(&mut self, mut input: AnimationInput<'w, 'b>) -> Result<Self::Output, Self::Error> {
         let mut signal = self
             .signal
             .lock()
@@ -1324,17 +1284,7 @@ impl<'w, 'b> Stage<AnimationInput<'w, 'b>> for ReactionPose {
                 if p < 0.35 { p / 0.35 } else if p < 0.6 { 1. } else { (1. - p) / 0.4 }
             }).unwrap_or(0.);
             let old_contacts = weapon.contact_count();
-            let target = weapon.pose(
-                input.output,
-                input.time,
-                input.seconds,
-                signal.aim,
-                signal.attack_held,
-                attack,
-                thrust,
-                input.world,
-                input.item,
-            )?;
+            let target = weapon.pose(&mut input, signal.aim, signal.attack_held, attack, thrust)?;
             if weapon.contact_count() != old_contacts {
                 if let (Some((hit, travel)), Some((start, duration, moving))) =
                     (weapon.take_contact(), signal.swing_force.take()) {
@@ -1385,25 +1335,14 @@ impl<'w, 'b> Stage<AnimationInput<'w, 'b>> for ReactionPose {
             time: frame.time(),
             point,
         };
-        if let Some(length) = self.weapon_length {
+        if let Some(weapon) = &self.weapon {
             if self.previous_hand.is_none_or(|h| frame.time() > h.time) {
-                let axis = if self.weapon.as_ref().is_some_and(|w| w.is_animated()) {
-                    Vec3::new(m[0], m[1], m[2])
-                } else {
-                    Vec3::new(m[4], m[5], m[6])
-                };
-                let axis = axis.scaled(length / axis.dot(axis).sqrt().max(1e-6));
-                let tip = item.transform.anchor
-                    + item.transform.rotation.rotate(Vec3::new(
-                        (m[12] + axis.x) * item.transform.size.x,
-                        (m[13] + axis.y) * item.transform.size.y,
-                        (m[14] + axis.z) * item.transform.size.z,
-                    ));
                 if signal.attack_held {
+                    let [grip, tip] = weapon.segment(&item.transform, &m);
                     if signal.blade_trace.len() == 24 {
                         signal.blade_trace.pop_front();
                     }
-                    signal.blade_trace.push_back((point, tip));
+                    signal.blade_trace.push_back((grip, tip));
                 } else {
                     signal.blade_trace.clear();
                 }

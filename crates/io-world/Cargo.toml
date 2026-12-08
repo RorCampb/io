@@ -3,6 +3,10 @@ name = "io-world"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+snapshot-profiling = ["dep:io-profiler"]
+
 [dependencies]
 io-types = { path = "../io-types" }
 glam = "0.29.3"
+io-profiler = { path = "../io-profiler", optional = true }

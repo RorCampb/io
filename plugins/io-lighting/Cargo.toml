@@ -1,0 +1,10 @@
+[package]
+name = "io-lighting"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+io-types = { path = "../../crates/io-types" }
+io-world = { path = "../../crates/io-world" }
+io-game = { path = "../../crates/io-game" }
+serde = { version = "1", features = ["derive"] }

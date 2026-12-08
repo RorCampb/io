@@ -35,10 +35,7 @@ impl GamePlugin for MyGame {
     type Event = ();
     type Error = FrameworkError;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "external-pose-example",
-            version: 1,
-        }
+        PluginInfo::new("external-pose-example")
     }
     fn validate(&self, _: &dyn WorldView) -> Result<(), Self::Error> {
         Ok(())

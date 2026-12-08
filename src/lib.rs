@@ -24,6 +24,8 @@ mod editor;
 mod game;
 mod joint_guides;
 mod model;
+mod palm_light;
+mod native_workbench;
 #[cfg(test)]
 mod package_tests;
 mod physics_benchmark;
@@ -41,11 +43,14 @@ pub use physics_benchmark::{
 };
 mod projection;
 pub mod timing;
+pub mod scene_workbench;
 #[cfg(test)]
 mod variant_tests;
 pub mod worker;
 mod worker_probe;
 pub use worker_probe::{probe_worker, WorkerProbe};
+#[cfg(feature = "snapshot-profiling")]
+pub use worker_probe::probe_worker_profiled;
 
 use app::{Action, App, CameraId};
 pub use io_types::Vec3 as IoVec3;
@@ -63,7 +68,10 @@ pub struct ValidationReport {
 pub fn validate_scene(path: &std::path::Path) -> Result<ValidationReport, String> {
     let library = model::ModelLibrary::load(path)?;
     let world = demo::world(&library)?;
-    demo::game(&library, &world)?;
+    let game = demo::game(&library, &world)?;
+    if library.config.palm_light {
+        palm_light::PalmLight::bind(game.traversal().ok_or("missing caster")?, &world, &library)?;
+    }
     Ok(ValidationReport {
         meshes: library.models.len(),
         appearances: library.config.appearances.len(),
@@ -73,12 +81,14 @@ pub fn validate_scene(path: &std::path::Path) -> Result<ValidationReport, String
 
 pub fn validate_package(path: &std::path::Path) -> Result<ValidationReport, String> {
     let config = config::SceneConfig {
+        palm_light: false,
         physical_reactions: None,
         interiors: Vec::new(),
         traversal: None,
         portals: Vec::new(),
         exploration: None,
         terrain: None,
+        lighting: None,
         game: None,
         simulation: timing::SimulationTiming::default(),
         physics: crate::physics_config::PhysicsConfig::default(),
@@ -114,6 +124,7 @@ pub fn validate_package(path: &std::path::Path) -> Result<ValidationReport, Stri
 
 pub struct IoApp {
     state: App,
+    workbench: Option<native_workbench::Workbench>,
 }
 
 #[repr(C)]
@@ -141,6 +152,15 @@ pub struct IoWorldMeter {
     pub label: [u8; 24],
 }
 #[repr(C)]
+#[derive(Clone, Copy)]
+pub struct IoWorldCaption {
+    pub x: f32,
+    pub y: f32,
+    pub speaking: u32,
+    pub title: [u8; 32],
+    pub text: [u8; 48],
+}
+#[repr(C)]
 pub struct IoGameView {
     pub selected_item: u64,
     pub enabled: u32,
@@ -157,6 +177,37 @@ pub struct IoGameView {
     pub meter_count: u32,
     pub pointer_aim: u32,
     pub meters: [IoWorldMeter; 1024],
+    pub caption_count: u32,
+    pub captions: [IoWorldCaption; 8],
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct IoControlState {
+    pub enabled: u32,
+    pub free_movement: u32,
+    pub pointer_aim: u32,
+}
+
+impl IoApp {
+    fn control_state(&self) -> IoControlState {
+        let game = self.state.game();
+        IoControlState {
+            enabled: u32::from(game.enabled()),
+            free_movement: u32::from(matches!(
+                game.phase(),
+                io_encounter::Phase::Exploration | io_encounter::Phase::Movement { .. }
+            )),
+            pointer_aim: u32::from(self.state.pointer_aim_active()),
+        }
+    }
+}
+
+/// # Safety
+/// The app must be null or live without concurrent mutation.
+#[no_mangle]
+pub unsafe extern "C" fn io_app_control_state(app: *const IoApp) -> IoControlState {
+    unsafe { app.as_ref() }.map_or_else(IoControlState::default, IoApp::control_state)
 }
 
 /// Owned presentation text only; rules and validation remain in io-game.
@@ -183,12 +234,19 @@ pub unsafe extern "C" fn io_app_game_view(app: *const IoApp, out: *mut IoGameVie
         meter_count: 0,
         pointer_aim: 0,
         meters: [IoWorldMeter::default(); 1024],
+        caption_count: 0,
+        captions: [IoWorldCaption {
+            x: 0., y: 0., speaking: 0, title: [0; 32], text: [0; 48],
+        }; 8],
     };
     let Some(app) = (unsafe { app.as_ref() }) else {
         return false;
     };
     let game = app.state.game();
-    out.pointer_aim = u32::from(app.state.pointer_aim_active());
+    let controls = app.control_state();
+    out.pointer_aim = controls.pointer_aim;
+    out.enabled = controls.enabled;
+    out.free_movement = controls.free_movement;
     if let Some((x, y)) = app.state.combat_reticle() {
         out.aim_crosshair = 1;
         out.aim_x = x;
@@ -198,11 +256,6 @@ pub unsafe extern "C" fn io_app_game_view(app: *const IoApp, out: *mut IoGameVie
     if let Some(traversal) = game.traversal() {
         out.selected_item = traversal.player();
     }
-    out.enabled = u32::from(game.enabled());
-    out.free_movement = u32::from(matches!(
-        game.phase(),
-        io_encounter::Phase::Exploration | io_encounter::Phase::Movement { .. }
-    ));
     for (index, text) in app.state.game_lines().into_iter().take(12).enumerate() {
         for (dest, byte) in out.lines[index].iter_mut().take(63).zip(text.bytes()) {
             *dest = if byte.is_ascii_alphanumeric()
@@ -232,6 +285,40 @@ pub unsafe extern "C" fn io_app_game_view(app: *const IoApp, out: *mut IoGameVie
     }
     if let Some(camera) = app.state.camera(app.state.active_camera()) {
         if let Some(traversal) = game.traversal() {
+            if let Some(village) = traversal.village_life() {
+                let view = camera.view();
+                let mut nearby = village.residents().filter_map(|r| {
+                    if village.phase().service() && r.speech.is_none() && !r.in_combat {
+                        return None;
+                    }
+                    let anchor = app.state.item_label_anchor(r.actor)?;
+                    let d = anchor - view.target;
+                    let range = if r.partner.is_some() { 16. } else { 10. };
+                    let (x, y) = camera.project(anchor)?;
+                    if d.dot(d) > range * range || x < 0. || x > view.width || y < 0. || y > view.height {
+                        return None;
+                    }
+                    Some((r, x, y, d.dot(d)))
+                }).collect::<Vec<_>>();
+                nearby.sort_by(|a,b| a.0.speech.is_none().cmp(&b.0.speech.is_none())
+                    .then_with(|| a.3.total_cmp(&b.3)));
+                for (r, x, y, _) in nearby {
+                    if out.caption_count as usize == out.captions.len() { break; }
+                    if !io_world::line_of_sight(app.state.world(), traversal.player(), r.actor).unwrap_or(false) {
+                        continue;
+                    }
+                    let caption = &mut out.captions[out.caption_count as usize];
+                    caption.x = x;
+                    caption.y = y;
+                    caption.speaking = u32::from(r.speech.is_some());
+                    let role = if r.vendor { " (vendor)" } else if r.social && r.friendship >= 2 { " (friend)" } else { "" };
+                    let title = format!("{} / {:?}{}", r.name, r.job, role);
+                    for (dst, src) in caption.title[..31].iter_mut().zip(title.bytes()) { *dst = src; }
+                    let text = r.speech.unwrap_or(r.activity);
+                    for (dst, src) in caption.text[..47].iter_mut().zip(text.bytes()) { *dst = src; }
+                    out.caption_count += 1;
+                }
+            }
             let squad = traversal.battle_diagnostics();
             for (i, track) in traversal
                 .observations()
@@ -539,6 +626,26 @@ pub struct IoFrame {
     pub texture_demand_count: usize,
     pub ledger_source: u64,
     pub proposals: *const projection::RenderProposal,
+    pub lights: *const projection::RenderLight,
+    pub light_count: usize,
+    pub light_tiles: *const u32,
+    pub light_tile_words: usize,
+    pub light_tile_columns: u32,
+    pub light_tile_rows: u32,
+    pub light_viewport: [f32; 2],
+    pub grass_grid: *const f32,
+    pub grass_grid_count: usize,
+    pub grass_grid_mapping: [f32; 4],
+    pub ambient_light: [f32; 3],
+    pub lighting_view_target: [f32; 3],
+    pub lighting_view_forward_convergence: [f32; 4],
+    pub shadow_instances: *const IoInstance,
+    pub shadow_instance_count: usize,
+    pub shadow_joint_matrices: *const f32,
+    pub shadow_joint_count: usize,
+    pub shadow_clip_from_world: [f32; 16],
+    pub shadow_light_index: i32,
+    pub instance_updates: projection::InstanceUpdates,
 }
 impl Default for IoFrame {
     fn default() -> Self {
@@ -561,6 +668,26 @@ impl Default for IoFrame {
             texture_demand_count: 0,
             ledger_source: 0,
             proposals: ptr::null(),
+            lights: ptr::null(),
+            light_count: 0,
+            light_tiles: ptr::null(),
+            light_tile_words: 0,
+            light_tile_columns: 0,
+            light_tile_rows: 0,
+            light_viewport: [0.; 2],
+            grass_grid: ptr::null(),
+            grass_grid_count: 0,
+            grass_grid_mapping: [0.;4],
+            ambient_light: [0.3; 3],
+            lighting_view_target: [0.; 3],
+            lighting_view_forward_convergence: [0., -1., 1., 0.],
+            shadow_instances: ptr::null(),
+            shadow_instance_count: 0,
+            shadow_joint_matrices: ptr::null(),
+            shadow_joint_count: 0,
+            shadow_clip_from_world: [0.; 16],
+            shadow_light_index: -1,
+            instance_updates: Default::default(),
         }
     }
 }
@@ -573,6 +700,7 @@ pub struct IoModel {
     pub topology: u32,
     pub parts: *const io_assets::MaterialPart,
     pub part_count: usize,
+    pub vegetation: u32,
 }
 impl Default for IoModel {
     fn default() -> Self {
@@ -584,6 +712,7 @@ impl Default for IoModel {
             topology: 0,
             parts: ptr::null(),
             part_count: 0,
+            vegetation: 0,
         }
     }
 }
@@ -600,7 +729,7 @@ pub struct IoItemState {
 #[no_mangle]
 pub extern "C" fn io_app_new() -> *mut IoApp {
     match App::new() {
-        Ok(state) => Box::into_raw(Box::new(IoApp { state })),
+        Ok(state) => Box::into_raw(Box::new(IoApp { state, workbench: None })),
         Err(error) => {
             eprintln!("Scene load failed: {error}");
             ptr::null_mut()
@@ -612,7 +741,7 @@ pub extern "C" fn io_app_new() -> *mut IoApp {
 #[no_mangle]
 pub extern "C" fn io_app_new_realtime() -> *mut IoApp {
     match App::new_threaded() {
-        Ok(state) => Box::into_raw(Box::new(IoApp { state })),
+        Ok(state) => Box::into_raw(Box::new(IoApp { state, workbench: None })),
         Err(error) => {
             eprintln!("Worker startup failed: {error}");
             ptr::null_mut()
@@ -801,6 +930,26 @@ pub unsafe extern "C" fn io_app_frame(
         texture_demand_count,
         ledger_source: frame.ledger_source,
         proposals: frame.proposals.as_ptr(),
+        lights: frame.lights.as_ptr(),
+        light_count: frame.lights.len(),
+        light_tiles: frame.light_tiles.as_ptr(),
+        light_tile_words: frame.light_tiles.len(),
+        light_tile_columns: frame.light_tile_columns,
+        light_tile_rows: frame.light_tile_rows,
+        light_viewport: frame.light_viewport,
+        grass_grid: frame.grass_grid.as_ptr().cast(),
+        grass_grid_count: frame.grass_grid.len(),
+        grass_grid_mapping: frame.grass_grid_mapping,
+        ambient_light: frame.ambient,
+        lighting_view_target: frame.view_target,
+        lighting_view_forward_convergence: frame.view_forward_convergence,
+        shadow_instances: frame.shadow_instances.as_ptr(),
+        shadow_instance_count: frame.shadow_instances.len(),
+        shadow_joint_matrices: frame.shadow_joints.as_ptr().cast(),
+        shadow_joint_count: frame.shadow_joints.len(),
+        shadow_clip_from_world: frame.shadow_matrix,
+        shadow_light_index: frame.shadow_light,
+        instance_updates: frame.updates,
     };
     true
 }
@@ -823,6 +972,7 @@ pub unsafe extern "C" fn io_model_get(id: u32, out: *mut IoModel) -> bool {
         topology: 4,
         parts: parts.as_ptr(),
         part_count: parts.len(),
+        vegetation: u32::from(library.config.assets[(id - 1) as usize].vegetation),
     };
     true
 }

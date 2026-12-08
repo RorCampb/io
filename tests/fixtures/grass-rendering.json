@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "dimensions": [100, 100, 30],
+  "origin": [0, 0, 0],
+  "camera": {"target": [20, 20, 0.5], "zoom": 8, "render_distance": 30},
+  "assets": [{"name": "grass", "file": "../../assets/villages/breeze-grass-patch-0.gltf", "vegetation": true, "casts_shadows": false}],
+  "items": [{"name": "patch", "asset": "grass", "position": [20, 20, 0]}]
+}

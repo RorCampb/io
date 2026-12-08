@@ -62,7 +62,7 @@ impl WorldView for Counted<'_> {
     fn space(&self) -> &Space {
         self.world.space()
     }
-    fn items(&self) -> &[Item] {
+    fn items(&self) -> &io_world::ItemStore {
         self.world.items()
     }
     fn item(&self, id: u64) -> Option<&Item> {

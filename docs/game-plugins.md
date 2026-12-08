@@ -36,7 +36,7 @@ optional, not a requirement for each behavior. It defines:
 - `Command`: your owned input enum, not another case in an engine enum.
 - `Event`: your owned output enum for bounded presentation/history.
 - `Error`: your typed rejections, including conversions from framework errors.
-- `info`: a stable plugin ID and API contract version (currently 1).
+- `info`: return `PluginInfo::new("my-plugin")` with a stable ID. The framework supplies the API version.
 - `validate`: check the world bindings and component requirements without mutation.
 - `active_items`: IDs that must simulate even outside camera-selected regions.
 - `command`: handle one typed request through checked world operations.
@@ -75,6 +75,36 @@ Plugins must keep snapshot state clone-independent (no shared mutable gameplay
 state behind `Arc<Mutex<_>>`), use deterministic simulation inputs, and avoid
 blocking I/O in callbacks. `Session` exposes the plugin read-only, not through
 `DerefMut`. Cloned sessions retain independent encounter state and event history.
+
+## Boundary checks
+
+Run `make plugin-contracts` for plugin Clippy checks and focused game and lighting
+tests. It uses one build job and one test thread and skips linking the application.
+`make plugin-clippy` runs just the lints. The full `make test` includes both.
+
+| Responsibility | What the checks catch |
+| --- | --- |
+| Host owns simulation | Concrete `World` access, manual integration and nested `Session::step` in plugin libraries. Use `WorldView`, `PluginWorld` and the supplied `Tick`. |
+| Application resolves inputs | Direct asset imports, common file reads, embedded files, wall clocks and sleep. Pass resolved models, settings and Item IDs into the plugin. |
+| Assets define rigs | Clippy rejects `Skeleton::node` and `Model::clip_index` in plugins. Bind node and clip indices in the host. |
+| Core owns shared rules | Literal API versions and copied tick limits. Use `PluginInfo::new` and `Tick::is_valid_duration` when accepting raw durations. |
+| Plugins own game policy | Production dependencies from core to plugins or the host, and from plugins back to the host. Plugins can compose other plugins. |
+
+[Clippy configuration](../plugins/clippy.toml) applies under `plugins/`.
+The encounter, village and playground crates link to the same file. Test
+harnesses may build worlds and advance sessions. The [Clippy fixtures](../plugins/io-locomotion/tests/plugin_lints.rs)
+use `#[expect]` to fail when a forbidden API stops producing a diagnostic.
+
+The [workspace tests](../crates/io-game/tests/plugin_boundaries.rs) inspect Cargo metadata and
+parse Rust source in plugins, game, traversal and perception. They also flag
+direct bindings such as `world.item(1)`, `world.items()[0]`, literal rig node
+names and paths under `assets/`. The checks read character manifests to catch
+concrete rig names in literals and macro arguments. The combat checks also flag
+fixed vector axes and the old palm offset in weapon code.
+A setting like a braking time of 0.25 seconds
+remains plugin policy. These syntax checks do not follow values through
+aliases, constants or macro expansion. Keep behavioral tests with different
+IDs, storage orders and tick rates alongside them.
 
 ## Round and Continuous Modes
 

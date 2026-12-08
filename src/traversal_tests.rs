@@ -965,6 +965,25 @@ fn hillside_village_terrain_and_navigation_support_real_actors() {
     let max_y = (config.depth - 1) as f32 * config.spacing + config.origin[1];
     let mut world = demo::world(&library).unwrap();
     let terrain = world.terrain().unwrap();
+    assert!(config.width as f32 * config.spacing >= 576. && config.depth as f32 * config.spacing >= 512.);
+    assert!(library.config.assets.iter().any(|asset| asset.vegetation));
+    for name in ["breeze-grass-horizon-lod", "breeze-grass-patch-0-lod", "short-field-grass-horizon-lod"] {
+        let appearance = library.appearance(library.appearance_names[name]).unwrap();
+        assert_eq!(appearance.states[0].variants.len(), 2);
+        let low = &appearance.states[0].variants[1];
+        assert!(library.config.assets[low.mesh_id as usize-1].vegetation);
+        assert!(library.mesh(low.mesh_id).unwrap().indices().len()<library.mesh(appearance.base_mesh).unwrap().indices().len());
+    }
+    assert!(library.foliage.values().map(|batch|batch.instances.len()).sum::<usize>() > 10_000);
+    let hero_index = library.config.items.iter().position(|item| item.name == "hero").unwrap();
+    let target = library.config.camera.target;
+    let mut camera = crate::camera::Camera::new(Vec3::new(target[0],target[1],target[2]));
+    camera.set_zoom(library.config.camera.zoom);
+    let mut frame = crate::projection::Frame::default();
+    frame.build(&world,&camera,1,&library,1.,&[hero_index],false).unwrap();
+    assert!(frame.instances.iter().any(|instance| library.config.assets[instance.model_id as usize-1].vegetation));
+    assert!(frame.shadow_instances.iter().all(|instance| !library.config.assets[instance.model_id as usize-1].vegetation));
+    assert!(frame.grass_grid[1024..].iter().any(|entry| (entry[0]-world.items()[hero_index].transform.anchor.x).abs()<0.01));
     for vertex in library.models[terrain_id].vertices() {
         let p = vertex.position;
         assert!(p.x >= -0.0001 && p.x <= max_x + 0.0001 && p.y >= -0.0001 && p.y <= max_y + 0.0001);
@@ -1352,4 +1371,246 @@ fn dungeon_controls_crossfade_jump_crouch_and_retain_worker_contracts() {
         }
     }
     panic!("worker did not publish stance release");
+}
+
+#[test]
+fn grid_village_lighting_demo_loads_and_composes_with_traversal() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("assets/dungeon/grid-village-lighting-demo.json");
+    let mut library = ModelLibrary::load(&path).unwrap();
+    let definition = library.config.traversal.as_mut().unwrap();
+    definition.lighting.as_mut().unwrap().presets[1].duration_seconds = 0.25;
+    let mut world = demo::world(&library).unwrap();
+    let mut game = demo::game(&library, &world).unwrap();
+    let initial = world.lighting().ambient();
+    game.playground_command(&mut world, io_playground::Input::Lighting(
+        io_playground::io_lighting::Command::Trigger(2))).unwrap();
+    for _ in 0..20 { game.step(&mut world, &[], 1. / 60.).unwrap(); }
+    assert_ne!(world.lighting().ambient(), initial);
+    assert!((world.lighting().ambient()[0] - 0.065).abs() < 1e-5);
+}
+
+#[test]
+fn village_life_uses_real_walkers_jobs_and_reciprocal_conversations() {
+    use std::collections::BTreeSet;
+    let mut library = ModelLibrary::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/village-life.json"),
+    )
+    .unwrap();
+    let def = library.config.traversal.as_mut().unwrap();
+    let profiles = def.resolve_locomotion().unwrap();
+    for profile in profiles.agents.iter().chain([&profiles.default]) {
+        let clip = &profile.clips[&io_playground::Motion::Walk];
+        assert_eq!(clip.clip, "village_walk");
+        assert!((clip.speed * 1.620324 / 0.95 - profile.walk_speed).abs() < 0.001);
+    }
+    let nav = def.navigation.as_mut().unwrap();
+    nav.planning = io_traversal::PlanningMode::Inline;
+    assert!(nav
+        .agents
+        .iter()
+        .all(|a| matches!(a.on_arrival, io_playground::OnArrival::Stop)));
+    let mut world = demo::world(&library).unwrap();
+    let mut game = demo::game(&library, &world).unwrap();
+    let mut workers = BTreeSet::new();
+    let mut pairs = BTreeSet::new();
+    let mut strolled = BTreeSet::new();
+    let mut replied = false;
+    let mut faced = false;
+    let mut speakers = BTreeSet::new();
+    let block = |p: Vec3| ((p.x / 64.) as i32, (p.y / 64.) as i32);
+    let start = game
+        .traversal()
+        .unwrap()
+        .village_life()
+        .unwrap()
+        .residents()
+        .map(|r| (r.actor, world.item(r.actor).unwrap().transform.anchor))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let body = world
+        .item(game.traversal().unwrap().player())
+        .unwrap()
+        .character_body
+        .unwrap();
+    let life = library
+        .config
+        .traversal
+        .as_ref()
+        .unwrap()
+        .village_life
+        .as_ref()
+        .unwrap();
+    for vendor in life.residents.iter().filter(|r| r.vendor) {
+        let [x, y, z] = vendor.counter;
+        assert!(
+            io_world::character_space_fits(&world, Vec3::new(x, y, z + 0.001), body),
+            "{} has no room for a customer",
+            vendor.name
+        );
+    }
+    let mut crossed = BTreeSet::new();
+    let mut idled = BTreeSet::new();
+    let mut blocks = std::collections::BTreeMap::new();
+    for &v in start.values() { *blocks.entry(block(v)).or_insert(0) += 1; }
+    assert_eq!(blocks.len(),5);
+    assert!(blocks.values().all(|&n| n==10));
+    let player=world.item(game.traversal().unwrap().player()).unwrap();
+    let mesh=library.appearance(player.renderable.as_ref().unwrap().appearance_id).unwrap().base_mesh;
+    let talk=library.mesh(mesh).unwrap().clips().iter().position(|clip|clip.name()=="village_talk").unwrap();
+    let mut gestures = 0;
+    let mut bonds=false;
+    let mut congregation=0;
+    let mut lines=BTreeSet::new();
+    let mut work_peak=0;
+    for tick in 0..(371 * 60) {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+        if tick % 30 != 29 {
+            continue;
+        }
+        let t = game.traversal().unwrap();
+        let sim = t.village_life().unwrap();
+        let residents = sim.residents().collect::<Vec<_>>();
+        assert_eq!(residents.len(), 50);
+        if sim.phase()==io_playground::life::Phase::Afternoon {
+            work_peak=work_peak.max(residents.iter().filter(|r|r.working).count());
+        }
+        if let Some(line)=sim.sermon_line() {
+            lines.insert(line.to_owned());
+            congregation=congregation.max(residents.iter().filter(|r|r.listening).count());
+            assert!(residents.iter().all(|r| r.partner.is_none()));
+        }
+        let diagnostics = t.diagnostics();
+        let mut stalls = BTreeSet::new();
+        assert_eq!(residents.iter().filter(|r| r.vendor).count(), 6);
+        for r in &residents {
+            let pos = world.item(r.actor).unwrap().transform.anchor;
+            let diag = diagnostics.iter().find(|d| d.actor == r.actor).unwrap();
+            if r.friendship>0 {bonds=true;}
+            let animation=world.item(r.actor).unwrap().animation.as_ref().unwrap();
+            if animation.clip()==talk && !animation.transitioning(){
+                assert!(r.social && r.speech.is_some());
+                gestures+=1;
+            }
+            if tick==357*60-1 && !r.listening {
+                eprintln!("{} {} ({:.1},{:.1}) {:?} {:?}",r.name,r.activity,pos.x,pos.y,diag.feedback.status,diag.goal);
+            }
+            if r.vendor && tick<200*60-1 {
+                assert!(
+                    !r.walking && !r.in_combat && diag.goal.is_none(),
+                    "{}",
+                    r.name
+                );
+                assert_eq!((pos.x, pos.y), (start[&r.actor].x, start[&r.actor].y));
+                stalls.insert(block(pos));
+            } else if r.idle {
+                assert!(diag.goal.is_none() && diag.route.is_empty());
+                if tick > 60 * 20 {
+                    idled.insert(r.actor);
+                }
+            } else if block(pos) != block(start[&r.actor]) {
+                crossed.insert(r.actor);
+            }
+            if r.working {
+                workers.insert(r.actor);
+            }
+            if r.activity == "Strolling" {
+                strolled.insert(r.actor);
+            }
+            if let Some(other) = r.partner {
+                let peer = residents.iter().find(|p| p.actor == other).unwrap();
+                assert_eq!(peer.partner, Some(r.actor));
+                assert_ne!(r.speech.is_some(), peer.speech.is_some());
+                let a = world.item(r.actor).unwrap().transform;
+                let b = world.item(other).unwrap().transform;
+                let d = b.anchor - a.anchor;
+                assert!(d.dot(d) < 9.);
+                let toward =
+                    |rotation: io_types::Rotation| rotation.rotate(Vec3::new(0., -1., 0.)).dot(d);
+                faced |= toward(a.rotation) > 0.8 && toward(b.rotation) < -0.8;
+                pairs.insert((r.actor.min(other), r.actor.max(other)));
+                if r.speech.is_some() {
+                    replied |= speakers.contains(&(other, r.actor));
+                    speakers.insert((r.actor, other));
+                }
+            }
+        }
+        if tick<200*60-1 { assert_eq!(stalls.len(), 5); }
+        if tick % 600 == 599 {
+            eprintln!(
+                "{}s {:?} jobs {} pairs {} strolls {} busy {} gathered {} {:?} {}",
+                (tick + 1) / 60,
+                sim.counts(),
+                workers.len(),
+                pairs.len(),
+                strolled.len(),
+                residents.iter().filter(|r| r.working).count(),
+                residents.iter().filter(|r| r.listening || r.activity=="Waiting for the sermon").count(),sim.phase(),gestures
+            );
+        }
+    }
+    let counts = game.traversal().unwrap().village_life().unwrap().counts();
+    assert!(workers.len() >= 10 && strolled.len() >= 4 && pairs.len() >= 5);
+    assert!(replied && faced);
+    assert!(bonds && gestures>0 && work_peak>=35);
+    assert_eq!(game.traversal().unwrap().village_life().unwrap().day(),2);
+    assert_eq!(lines.len(),life.schedule.as_ref().unwrap().sermon.len());
+    assert_eq!(congregation,49);
+    eprintln!(
+        "{} idle residents, {} crossed blocks",
+        idled.len(),
+        crossed.len()
+    );
+    assert!(idled.len() >= 2 && crossed.len() >= 2);
+    assert!(counts.produced >= 10 && counts.tips > 0 && counts.visits > 0 && counts.exchanges > 0);
+}
+
+#[test]
+fn village_life_vendor_yields_to_battle_and_returns_to_the_stall() {
+    let mut library = ModelLibrary::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/village-life.json"),
+    )
+    .unwrap();
+    let def = library.config.traversal.as_mut().unwrap();
+    def.navigation.as_mut().unwrap().planning = io_traversal::PlanningMode::Inline;
+    let vendor = &def.village_life.as_ref().unwrap().residents[0];
+    let mut fixture = battle_definition();
+    let mut battle = fixture.battle.take().unwrap();
+    battle.members.truncate(1);
+    battle.members[0].item = vendor.item.clone();
+    battle.memory_seconds = 3.;
+    def.battle = Some(battle);
+    let mut sight = fixture.observations.remove(0);
+    sight.observer = vendor.item.clone();
+    sight.vision.fov_degrees = 360.;
+    sight.vision.range = 9.;
+    sight.notice_attention = 0.1;
+    def.observations.push(sight);
+    let mut world = demo::world(&library).unwrap();
+    let mut game = demo::game(&library, &world).unwrap();
+    let t = game.traversal().unwrap();
+    let actor = t.village_life().unwrap().residents().next().unwrap().actor;
+    let player = t.player();
+    let home = world.item(actor).unwrap().transform.anchor;
+    let away = world.item(player).unwrap().transform.anchor;
+    let mut fought = false;
+    for tick in 0..(24 * 60) {
+        if tick == 60 {
+            assert!(world.set_pose(player, home + Vec3::new(1., -5., 0.5), 0.));
+        }
+        if tick == 6 * 60 {
+            assert!(world.set_pose(player, away, 0.));
+        }
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+        let t = game.traversal().unwrap();
+        let r = t.village_life().unwrap().residents().next().unwrap();
+        let d = world.item(actor).unwrap().transform.anchor - home;
+        if r.in_combat {
+            assert!(!r.working && r.partner.is_none());
+            fought |= d.dot(d) > 1.;
+        }
+        if tick < 60 || tick == 24 * 60 - 1 {
+            assert!(!r.in_combat && d.dot(d) < 0.2, "{} {:?}", r.activity, d);
+        }
+    }
+    assert!(fought);
 }

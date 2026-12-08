@@ -1,5 +1,11 @@
 //! Reusable movement facts and requests. No enemy, patrol or combat semantics.
 use io_game::FrameworkError;
+
+/// Search budget accepted by a movement service.
+pub const EXPANSIONS_PER_TICK: std::ops::RangeInclusive<usize> = 1..=128;
+/// Maximum initial knowledge supplied for one actor.
+pub const MAX_FAMILIAR_POINTS: usize = 256;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     Framework(FrameworkError),

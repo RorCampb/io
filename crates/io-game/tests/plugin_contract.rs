@@ -16,10 +16,7 @@ impl Default for Workshop {
     fn default() -> Self {
         Self {
             ticks: 0,
-            info: PluginInfo {
-                id: "example-workshop",
-                version: 1,
-            },
+            info: PluginInfo::new("example-workshop"),
             pre_impulse: false,
         }
     }
@@ -168,6 +165,26 @@ fn invalid_requests_cannot_bypass_world_checks_or_advance_time() {
 }
 
 #[test]
+fn host_and_composed_services_agree_at_the_physics_limit() {
+    let max = io_world::MAX_PHYSICS_STEP_SECONDS;
+    let mut world = world();
+    let mut session = Session::register(Workshop::default(), &world).unwrap();
+    assert!(Tick::is_valid_duration(max));
+    session.step(&mut world, &[], max).unwrap();
+    assert!(world.physics_error().is_none());
+
+    let too_long = f32::from_bits(max.to_bits() + 1);
+    assert!(!Tick::is_valid_duration(too_long));
+    assert!(!Tick::is_valid_duration(f64::from(max) + f64::EPSILON));
+    assert_eq!(
+        session.step(&mut world, &[], too_long),
+        Err(Error::Framework(FrameworkError::InvalidTimestep))
+    );
+    assert_eq!(session.ticks, 1);
+    assert!(world.physics_error().is_none());
+}
+
+#[test]
 fn event_history_is_bounded_ordered_and_reports_drops() {
     let mut world = world();
     let mut session = Session::register(Workshop::default(), &world).unwrap();
@@ -187,15 +204,12 @@ fn event_history_is_bounded_ordered_and_reports_drops() {
 fn registration_checks_contract_and_pre_step_runs_before_physics() {
     let mut world = world();
     for info in [
-        PluginInfo { id: "", version: 1 },
+        PluginInfo::new(""),
         PluginInfo {
             id: "workshop",
-            version: 2,
+            version: PluginInfo::API_VERSION + 1,
         },
-        PluginInfo {
-            id: "invalid/name",
-            version: 1,
-        },
+        PluginInfo::new("invalid/name"),
     ] {
         assert!(matches!(
             Session::register(

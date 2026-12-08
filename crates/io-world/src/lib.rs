@@ -39,6 +39,9 @@ mod effect;
 #[cfg(test)]
 mod effect_tests;
 mod item;
+mod item_store;
+mod lighting;
+pub use lighting::{Light, LightKind, Lighting};
 mod terrain;
 #[cfg(test)]
 mod terrain_tests;
@@ -69,13 +72,14 @@ pub use components::{
 };
 pub use effect::{AnimationEvent, AnimationEvents, Damage, Effect, EffectKind};
 pub use item::Item;
+pub use item_store::ItemStore;
 pub use motion::{AnimationState, PathMotion, Playback};
 pub use physics::parts;
 pub use physics::{
     BodyKind, Collider, ColliderShape, ContactDiagnostics, ContactEvent, ContactPassStats,
     PhysicsBody, PhysicsOverlapAudit, PhysicsSettings, PhysicsStats, SleepSettings, SolverMode,
-    CORRECTION_SPEED_BOUNDS, CORRECTION_SPEED_THRESHOLD,
+    CORRECTION_SPEED_BOUNDS, CORRECTION_SPEED_THRESHOLD, MAX_PHYSICS_STEP_SECONDS,
 };
-pub use snapshot::{WorldSnapshot, WorldView};
+pub use snapshot::{WorldSnapshot, WorldUpdate, WorldView};
 pub use space::{Axis, Space};
 pub use world::World;

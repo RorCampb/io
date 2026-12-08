@@ -4,7 +4,7 @@ use io_types::{Rotation, Vec3, VisualStateId};
 use std::collections::HashMap;
 
 pub struct World {
-    pub(crate) poses: HashMap<u64, crate::PosePublication>,
+    pub(crate) poses: std::sync::Arc<HashMap<u64, crate::PosePublication>>,
     pub(crate) pose_recycle: HashMap<u64, Vec<std::sync::Arc<Vec<io_types::pose::LocalPose>>>>,
     pub(crate) animation_runtime: crate::animation::AnimationRuntime,
     pub(crate) animation_error: Option<(u64, io_types::pose::PoseError)>,
@@ -12,35 +12,62 @@ pub struct World {
     changes: std::sync::Arc<crate::ChangeLog>,
     interiors: std::sync::Arc<[crate::Interior]>,
     portals: std::sync::Arc<[crate::Portal]>,
-    locations: Vec<crate::SpaceLocation>,
+    locations: std::sync::Arc<[crate::SpaceLocation]>,
     terrain: Option<std::sync::Arc<crate::HeightField>>,
+    lighting: std::sync::Arc<crate::Lighting>,
     space: Space,
-    items: Vec<Item>,
+    items: crate::ItemStore,
     index: SpatialIndex,
+    physical_index: SpatialIndex,
     revision: u64,
     spatial_revision: u64,
     navigation_revision: u64,
-    by_id: HashMap<u64, usize>,
+    by_id: std::sync::Arc<HashMap<u64, usize>>,
     physics_indices: Vec<usize>,
+    // Stable superset; depletion can start an animation on an otherwise static item.
+    simulation_candidates: Vec<usize>,
     physics_settings: PhysicsSettings,
     physics_stats: PhysicsStats,
     contacts: Vec<ContactEvent>,
     physics_error: Option<String>,
     physics_runtime: crate::physics::Runtime,
+    // Deduplicate change counts for publication diagnostics. Snapshot correctness
+    // is independent of these marks, including for concurrent planning jobs.
+    publication_dirty: Vec<bool>,
+    publication_items: Vec<usize>,
 }
 impl World {
+    fn mark_publication_item(&mut self, index: usize) {
+        if !self.publication_dirty[index] {
+            self.publication_dirty[index] = true;
+            self.publication_items.push(index);
+        }
+    }
     pub(crate) fn set_joint_attachment(&mut self, child: u64, attachment: Option<std::sync::Arc<crate::JointAttachment>>) {
         if let Some(&index) = self.by_id.get(&child) {
+            let old_bounds = self.items[index].spatial_bounds();
             match &attachment {
                 Some(binding) => { self.animation_runtime.attached_items.insert(child, binding.clone()); }
                 None => { self.animation_runtime.attached_items.remove(&child); }
             }
             self.items[index].joint_attachment = attachment;
+            let new_bounds = self.items[index].spatial_bounds();
+            if old_bounds != new_bounds {
+                self.index.relocate(index, old_bounds, new_bounds);
+                self.spatial_revision = self.spatial_revision.wrapping_add(1);
+            }
+            self.record_item(index, old_bounds, false);
             self.revision = self.revision.wrapping_add(1);
         }
     }
     pub fn snapshot(&self) -> crate::WorldSnapshot {
+        #[cfg(feature = "snapshot-profiling")]
+        if io_profiler::enabled() { return self.profiled_snapshot(); }
         crate::WorldSnapshot {
+            #[cfg(feature = "snapshot-profiling")]
+            profile_origin: io_profiler::Context::Other,
+            #[cfg(feature = "snapshot-profiling")]
+            profile_tick: 0,
             poses: self.poses.clone(),
             animation_error: self.animation_error.clone(),
             changes: self.changes.clone(),
@@ -48,9 +75,11 @@ impl World {
             portals: self.portals.clone(),
             locations: self.locations.clone(),
             terrain: self.terrain.clone(),
+            lighting: self.lighting.clone(),
             space: self.space.clone(),
             items: self.items.clone(),
             index: self.index.clone(),
+            physical_index: self.physical_index.clone(),
             by_id: self.by_id.clone(),
             revision: self.revision,
             spatial_revision: self.spatial_revision,
@@ -59,11 +88,39 @@ impl World {
             physics_error: self.physics_error.clone(),
         }
     }
+    /// Publish the current version and reset the unique item count for the
+    /// next publication. Other readers can call snapshot() without draining it.
+    pub fn take_publication_update(&mut self) -> crate::WorldUpdate {
+        let changed_item_count = self.publication_items.len();
+        for index in self.publication_items.drain(..) {
+            self.publication_dirty[index] = false;
+        }
+        crate::WorldUpdate { snapshot: self.snapshot(), changed_item_count }
+    }
+    #[cfg(feature = "snapshot-profiling")]
+    fn profiled_snapshot(&self) -> crate::WorldSnapshot {
+        use io_profiler::{measure, Phase};
+        let poses=measure(Phase::ClonePoses, || self.poses.clone());
+        let (animation_error,changes,interiors,portals,locations,terrain,lighting,space,by_id,physics_error)=
+            measure(Phase::CloneOther, || (self.animation_error.clone(),self.changes.clone(),
+                self.interiors.clone(),self.portals.clone(),self.locations.clone(),self.terrain.clone(),
+                self.lighting.clone(),self.space.clone(),self.by_id.clone(),self.physics_error.clone()));
+        let items=measure(Phase::CloneItems, || self.items.clone());
+        let index=measure(Phase::CloneVisualIndex, || self.index.clone());
+        let physical_index=measure(Phase::ClonePhysicalIndex, || self.physical_index.clone());
+        crate::WorldSnapshot {
+            profile_origin:io_profiler::context(),profile_tick:io_profiler::tick(),poses,animation_error,changes,interiors,portals,
+            locations,terrain,lighting,space,items,index,physical_index,by_id,
+            revision:self.revision,spatial_revision:self.spatial_revision,
+            navigation_revision:self.navigation_revision,physics_stats:self.physics_stats,physics_error,
+        }
+    }
     pub fn new(space: Space, items: Vec<Item>) -> Self {
         Self::try_new(space, items).expect("invalid initial world")
     }
     pub fn try_new(space: Space, mut items: Vec<Item>) -> Result<Self, String> {
         let mut index = SpatialIndex::default();
+        let mut physical_index = SpatialIndex::default();
         let mut by_id = HashMap::new();
         for item in &mut items {
             if item.joint_attachment.is_some() { return Err("bind joint attachments after registering poses".into()); }
@@ -83,15 +140,24 @@ impl World {
                 return Err(format!("duplicate item ID: {}", item.id));
             }
             index.insert(id, item.spatial_bounds());
+            if item.collider.is_some() || item.character_body.is_some() {
+                physical_index.insert(id, item.spatial_bounds());
+            }
         }
         let physics_indices: Vec<_> = items
             .iter()
             .enumerate()
             .filter_map(|(i, item)| item.physics_body.as_ref().map(|_| i))
             .collect();
+        let simulation_candidates = items.iter().enumerate()
+            .filter_map(|(i,item)| (item.needs_simulation() || item.depletion_response.as_ref()
+                .is_some_and(|response|matches!(response.animation,crate::DepletionAnimation::PlayOnce(_)))).then_some(i))
+            .collect();
+        let items = crate::ItemStore::from(items);
         let physics_runtime = crate::physics::Runtime::from_items(&items, &physics_indices);
+        let item_count = items.len();
         Ok(Self {
-            poses: HashMap::new(),
+            poses: Default::default(),
             pose_recycle: HashMap::new(),
             animation_runtime: Default::default(),
             animation_error: None,
@@ -99,25 +165,41 @@ impl World {
             changes: Default::default(),
             interiors: Default::default(),
             portals: Default::default(),
-            locations: Vec::new(),
+            locations: Default::default(),
             terrain: None,
+            lighting: Default::default(),
             space,
             items,
             index,
+            physical_index,
             revision: 0,
             spatial_revision: 0,
             navigation_revision: 0,
-            by_id,
+            by_id: by_id.into(),
             physics_indices,
+            simulation_candidates,
             physics_settings: PhysicsSettings::default(),
             physics_stats: PhysicsStats::default(),
             contacts: Vec::new(),
             physics_error: None,
             physics_runtime,
+            publication_dirty: vec![false; item_count],
+            publication_items: Vec::new(),
         })
     }
     pub fn physics_indices(&self) -> &[usize] {
         &self.physics_indices
+    }
+    /// Items which can need animation/motion, plus dynamically registered poses.
+    /// The caller must still check the current component state and region bounds.
+    pub fn simulation_candidates(&self) -> impl Iterator<Item = usize> + '_ {
+        self.simulation_candidates.iter().copied().chain(
+            self.poses.keys().filter_map(|id| self.by_id.get(id).copied()))
+    }
+    pub fn lighting(&self) -> &crate::Lighting { &self.lighting }
+    pub fn set_lighting(&mut self, lighting: crate::Lighting) {
+        self.lighting = std::sync::Arc::new(lighting);
+        self.revision = self.revision.wrapping_add(1);
     }
     pub(crate) fn animation_changed(&mut self) {
         self.revision = self.revision.wrapping_add(1);
@@ -130,6 +212,7 @@ impl World {
         &self.changes
     }
     fn record_item(&mut self, index: usize, before: io_types::Bounds, occlusion: bool) {
+        self.mark_publication_item(index);
         let item = &self.items[index];
         std::sync::Arc::make_mut(&mut self.changes).record(
             crate::ChangeSource::Item(item.id),
@@ -154,7 +237,7 @@ impl World {
     ) -> Result<(), String> {
         crate::validate_layout(&regions, &portals)?;
         self.locations = if regions.is_empty() {
-            Vec::new()
+            Default::default()
         } else {
             self.items
                 .iter()
@@ -178,12 +261,13 @@ impl World {
         if start == end {
             return;
         }
-        if let Some(location) = self.locations.get_mut(index) {
-            *location = if self.portals.is_empty() {
+        if let Some(&old) = self.locations.get(index) {
+            let next = if self.portals.is_empty() {
                 crate::locate_space(&self.interiors, end)
             } else {
-                crate::advance_location(&self.portals, *location, start, end)
+                crate::advance_location(&self.portals, old, start, end)
             };
+            if old != next { std::sync::Arc::make_mut(&mut self.locations)[index] = next; }
         }
     }
     /// Teleports reclassify containment; ordinary set_pose follows portal crossings.
@@ -191,8 +275,8 @@ impl World {
         if !self.set_pose_3d(id, anchor, rotation) {
             return false;
         }
-        if let Some(location) = self.locations.get_mut(self.by_id[&id]) {
-            *location = crate::locate_space(&self.interiors, anchor);
+        if !self.locations.is_empty() {
+            std::sync::Arc::make_mut(&mut self.locations)[self.by_id[&id]] = crate::locate_space(&self.interiors, anchor);
         }
         true
     }
@@ -241,6 +325,9 @@ impl World {
             for &i in &self.physics_indices {
                 self.items[i].physics_body.as_mut().unwrap().wake();
             }
+            for position in 0..self.physics_indices.len() {
+                self.mark_publication_item(self.physics_indices[position]);
+            }
             self.physics_runtime.wake_all();
             self.revision = self.revision.wrapping_add(1);
         }
@@ -256,6 +343,7 @@ impl World {
         }
         self.physics_runtime
             .write_velocity(index, self.items[index].physics_body.as_mut().unwrap());
+        self.mark_publication_item(index);
         self.revision = self.revision.wrapping_add(1);
         true
     }
@@ -283,14 +371,22 @@ impl World {
             return Err("invalid initial impulse".into());
         }
         let old = self.items[index].spatial_bounds();
-        self.index.remove(index, old);
-        self.index.insert(index, candidate.spatial_bounds());
+        let new = candidate.spatial_bounds();
+        self.index.relocate(index, old, new);
+        if self.items[index].collider.is_some() || self.items[index].character_body.is_some() {
+            self.physical_index.relocate(index, old, new);
+        } else {
+            self.physical_index.insert(index, new);
+        }
         self.items[index] = candidate;
         self.record_item(index, old, true);
         self.physics_indices.push(index);
         self.physics_indices.sort_unstable();
         for &i in &self.physics_indices {
             self.items[i].physics_body.as_mut().unwrap().wake();
+        }
+        for position in 0..self.physics_indices.len() {
+            self.mark_publication_item(self.physics_indices[position]);
         }
         let diagnostics = self.physics_runtime.diagnostics.take();
         self.physics_runtime =
@@ -323,6 +419,7 @@ impl World {
         }
         body.gravity_scale = scale;
         self.physics_runtime.set_gravity_scale(index, scale, changed);
+        self.mark_publication_item(index);
         self.revision = self.revision.wrapping_add(1);
         true
     }
@@ -340,12 +437,13 @@ impl World {
             return false;
         }
         body.target = Some((anchor, rotation));
+        self.mark_publication_item(index);
         true
     }
     pub fn space(&self) -> &Space {
         &self.space
     }
-    pub fn items(&self) -> &[Item] {
+    pub fn items(&self) -> &crate::ItemStore {
         &self.items
     }
     pub fn revision(&self) -> u64 {
@@ -377,8 +475,10 @@ impl World {
             item.apply_depletion();
             let new_bounds = item.spatial_bounds();
             if new_bounds != old_bounds {
-                self.index.remove(index, old_bounds);
-                self.index.insert(index, new_bounds);
+                self.index.relocate(index, old_bounds, new_bounds);
+                if item.collider.is_some() || item.character_body.is_some() {
+                    self.physical_index.relocate(index, old_bounds, new_bounds);
+                }
                 self.spatial_revision = self.spatial_revision.wrapping_add(1);
             }
         }
@@ -445,8 +545,8 @@ impl World {
         let index = self.by_id[&id];
         let old = self.items[index].spatial_bounds();
         self.items[index].character_body = Some(shape);
-        self.index.remove(index, old);
-        self.index.insert(index, self.items[index].spatial_bounds());
+        self.index.relocate(index, old, self.items[index].spatial_bounds());
+        self.physical_index.relocate(index, old, self.items[index].spatial_bounds());
         self.record_item(index, old, false);
         self.spatial_revision = self.spatial_revision.wrapping_add(1);
         self.revision = self.revision.wrapping_add(1);
@@ -461,6 +561,7 @@ impl World {
             return false;
         }
         self.items[index].animation = Some(animation);
+        self.mark_publication_item(index);
         self.revision = self.revision.wrapping_add(1);
         true
     }
@@ -475,13 +576,20 @@ impl World {
         if !anchor.finite() || self.items[id].physics_body.is_some() {
             return false;
         }
+        let previous = self.items[id].transform;
+        let mut next = previous;
+        next.snap();
+        next.anchor = anchor;
+        next.rotation = rotation;
+        if let Some(scale) = scale { next.size = scale; }
+        // Include the interpolation history. The first stationary tick after
+        // motion must still publish the snapped pose and shrink swept bounds.
+        if next == previous {
+            return true;
+        }
         let old = self.items[id].spatial_bounds();
         let item = &mut self.items[id];
-        let previous = item.transform;
-        item.transform.snap();
-        item.transform.anchor = anchor;
-        item.transform.rotation = rotation;
-        if let Some(scale) = scale { item.transform.size = scale; }
+        item.transform = next;
         if item.validate().is_err() {
             item.transform = previous;
             return false;
@@ -492,14 +600,17 @@ impl World {
         {
             self.navigation_revision = self.navigation_revision.wrapping_add(1);
         }
-        self.index.remove(id, old);
-        self.index.insert(id, item.spatial_bounds());
+        self.index.relocate(id, old, item.spatial_bounds());
+        if item.collider.is_some() || item.character_body.is_some() {
+            self.physical_index.relocate(id, old, item.spatial_bounds());
+        }
         if previous.anchor != anchor || previous.rotation != rotation || previous.size != self.items[id].transform.size {
             let occlusion =
                 self.items[id].collider.is_some() && self.items[id].character_body.is_none();
             self.record_item(id, old, occlusion);
         }
         self.moved_location(id, previous.anchor, anchor);
+        self.mark_publication_item(id);
         self.spatial_revision = self.spatial_revision.wrapping_add(1);
         self.revision = self.revision.wrapping_add(1);
         true
@@ -509,6 +620,10 @@ impl World {
             return Vec::new();
         }
         self.index.query(center, radius)
+    }
+    pub fn query_physical(&self, center: Vec3, radius: f32) -> Vec<usize> {
+        if !center.finite() || !radius.is_finite() || radius < 0. { return Vec::new(); }
+        self.physical_index.query(center, radius)
     }
     pub fn resize_units(&mut self, axis: Axis, delta: i32) {
         if self.space.resize_subdivisions(axis, delta) {
@@ -523,9 +638,18 @@ impl World {
         if !dt.is_finite() || dt <= 0. {
             return;
         }
+        #[cfg(feature = "snapshot-profiling")]
+        io_profiler::measure(io_profiler::Phase::WorldState, || self.simulate_state(active,dt));
+        #[cfg(not(feature = "snapshot-profiling"))]
         self.simulate_state(active, dt);
         self.pose_time += f64::from(dt);
+        #[cfg(feature = "snapshot-profiling")]
+        io_profiler::measure(io_profiler::Phase::PluginUpdate, || after(self));
+        #[cfg(not(feature = "snapshot-profiling"))]
         after(self);
+        #[cfg(feature = "snapshot-profiling")]
+        io_profiler::measure(io_profiler::Phase::Animation, || self.run_animators(active,dt));
+        #[cfg(not(feature = "snapshot-profiling"))]
         self.run_animators(active, dt);
     }
     fn simulate_state(&mut self, active: &[usize], dt: f32) {
@@ -549,7 +673,12 @@ impl World {
             if id >= self.items.len() || !seen.insert(id) {
                 continue;
             }
-            if let Some(motion) = &mut self.items[id].motion {
+            if self.items[id].needs_simulation() || self.poses.contains_key(&self.items[id].id)
+                || self.items[id].physics_body.is_some() {
+                self.mark_publication_item(id);
+            }
+            if self.items[id].motion.is_some() {
+                let motion = self.items[id].motion.as_mut().unwrap();
                 let (anchor, yaw) = motion.advance(dt);
                 if self.items[id].physics_body.is_some() {
                     if let Ok(rotation) = Rotation::yaw(yaw) {
@@ -560,8 +689,8 @@ impl World {
                 }
                 changed = true;
             }
-            if let Some(animation) = &mut self.items[id].animation {
-                changed |= animation.advance(dt);
+            if self.items[id].animation.is_some() {
+                changed |= self.items[id].animation.as_mut().unwrap().advance(dt);
             }
             let item = &self.items[id];
             if let Some(animation) = &item.animation {
@@ -606,8 +735,11 @@ impl World {
                 .iter()
                 .map(|&i| (self.items[i].spatial_bounds(), self.items[i].transform))
                 .collect();
-            let result = if dt > 0.25 {
-                Err("physics ticks must not exceed 0.25 seconds".into())
+            let result = if dt > crate::MAX_PHYSICS_STEP_SECONDS {
+                Err(format!(
+                    "physics ticks must not exceed {} seconds",
+                    crate::MAX_PHYSICS_STEP_SECONDS
+                ))
             } else {
                 crate::physics::step(
                     &mut self.items,
@@ -619,10 +751,14 @@ impl World {
             };
             match result {
                 Ok((stats, contacts)) => {
+                    for position in 0..self.physics_indices.len() {
+                        self.mark_publication_item(self.physics_indices[position]);
+                    }
                     self.physics_stats = stats;
                     self.contacts = contacts;
                     let mut poses_changed = false;
-                    for (&i, (old, transform)) in self.physics_indices.iter().zip(old_bounds) {
+                    for (position, (old, transform)) in old_bounds.into_iter().enumerate() {
+                        let i = self.physics_indices[position];
                         if transform.anchor != self.items[i].transform.anchor
                             || transform.rotation != self.items[i].transform.rotation
                         {
@@ -644,27 +780,13 @@ impl World {
                         }
                         let new = self.items[i].spatial_bounds();
                         if old != new {
-                            self.index.remove(i, old);
-                            self.index.insert(i, new);
+                            self.index.relocate(i, old, new);
+                            if self.items[i].collider.is_some() || self.items[i].character_body.is_some() {
+                                self.physical_index.relocate(i, old, new);
+                            }
                             self.spatial_revision = self.spatial_revision.wrapping_add(1);
                         }
-                        if let Some(location) = self
-                            .locations
-                            .get_mut(i)
-                            .filter(|_| transform.anchor != self.items[i].transform.anchor)
-                        {
-                            let anchor = self.items[i].transform.anchor;
-                            *location = if self.portals.is_empty() {
-                                crate::locate_space(&self.interiors, anchor)
-                            } else {
-                                crate::advance_location(
-                                    &self.portals,
-                                    *location,
-                                    transform.anchor,
-                                    anchor,
-                                )
-                            };
-                        }
+                        self.moved_location(i, transform.anchor, self.items[i].transform.anchor);
                     }
                     if poses_changed || stats.integrated > 0 || stats.woken > 0 {
                         self.revision = self.revision.wrapping_add(1);

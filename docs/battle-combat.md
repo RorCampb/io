@@ -35,6 +35,12 @@ This variant uses the dungeon squad's existing observation memory, radio claims,
 background route planning and locomotion. All six guards are melee in this scene
 because the imported action is a punch. The original battle scene is preserved.
 
+The guards use [decision graphs](decisions.md) for squad tactics and melee.
+Position checks use the configured decision interval. A guard considers an
+incoming punch every simulation tick, including between position checks.
+`Combat::melee_choice(actor)` reports the most recent choice. Use
+`Combat::action_phase(actor, time)` to inspect the action still playing.
+
 Punches have a windup and recovery. During the strike window, the final animated
 hand sweeps a small padded segment against existing body/scenery collision bounds.
 Only its first contact can receive damage, once per swing; there is no nearest-enemy
@@ -66,11 +72,15 @@ policy returning relative camera intents. The native host binds models, keys and
 HUD. The world supplies generic padded-segment collision queries and checked
 restoration of durability; it does not choose targets or encode combat rules.
 
-Tune `traversal.battle.combat` in the scene: clip/bone names, speed, impact time,
-reach, damage, impulse, cooldown and player health reset. `reach` only controls NPC
-swing intent, not hit eligibility. `hand_bone` defaults to `mixamorig:LeftHand` for
-this clip, `aim_bone` to `mixamorig:LeftArm` (must be between torso and hand),
-`hand_radius` to 0.09m, and `punch_start_seconds` trims 0.15 authored
+The [character asset](../assets/action-adventure/package.json) maps `torso`,
+`aim` and `hand` to nodes and `punch` and `block` to clips. Each actor uses its
+own model's bindings. The aim node must lie between the torso and hand. The
+host still accepts explicit `torso_bone`, `aim_bone`, `hand_bone`, `punch_clip`
+and `block_clip` scene overrides.
+
+Tune speed, impact time, reach, damage, impulse, cooldown and player health
+reset in `traversal.battle.combat`. `reach` only controls NPC swing intent.
+`hand_radius` defaults to 0.09m and `punch_start_seconds` trims 0.15 authored
 seconds of windup. Defaults use 1.8x playback,
 a 0.2-second punch impact, 60ms strike phase, 40ms cooldown after the strike, and 35ms/80ms
 blend-in/blend-out. `block_seconds` caps the block rather than locking gameplay to

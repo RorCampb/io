@@ -249,3 +249,20 @@ fn invalid_character_height_requests_leave_world_unchanged() {
     assert_eq!(world.changes().cursor(), 0);
     assert!(!self::world(item()).set_character_height(1, 1.1));
 }
+
+#[test]
+fn stationary_follow_pose_is_exact_after_interpolation_history_settles() {
+    let mut world = height_world();
+    let position = Vec3::new(284., 297., 11.536769);
+    assert!(world.set_pose(1, position, 0.));
+    assert!(world.set_pose(1, position, 0.));
+    let revision = world.spatial_revision();
+    let _ = world.take_publication_update();
+    assert!(world.set_pose(1, position, 0.));
+    assert_eq!(world.spatial_revision(), revision);
+    assert_eq!(world.take_publication_update().changed_item_count(), 0);
+    let transform = world.item(1).unwrap().transform;
+    for i in 0..1000 {
+        assert_eq!(transform.pose(i as f32 / 1000.).0, position);
+    }
+}

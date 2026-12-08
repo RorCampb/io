@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "origin": [0, 0, 0],
+  "dimensions": [40, 40, 20],
+  "camera": {"target": [12, 12, 0], "zoom": 2, "render_distance": 50},
+  "assets": [{"name": "grass", "file": "../../assets/villages/breeze-grass-single.gltf", "vegetation": true, "casts_shadows": false}],
+  "items": [{"name": "field", "asset": "grass", "position": [10, 10, 0],
+    "foliage": {"seed": 123, "spacing": 2, "grid_size": 2, "mask": [13], "jitter": 0.2, "random_yaw": true, "scale_variation": 0.15}}]
+}

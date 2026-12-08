@@ -61,7 +61,7 @@ void render_ledger_destroy(RenderLedger *l) {
     free(l->entries);free(l->records);free(l->dirty);free(l->map);free(l->draw_slots);
     *l=(RenderLedger){0};
 }
-bool render_ledger_sync(RenderLedger *l,const IoFrame *frame,size_t *uploaded) {
+bool render_ledger_sync(RenderLedger *l,const IoFrame *frame,bool has_base,size_t *uploaded) {
     *uploaded=0;
     if(!frame->ledger_source || (frame->instance_count && (!frame->instances || !frame->proposals)) ||
        frame->instance_count>l->records_gpu.limit/sizeof(LedgerRecord))return false;
@@ -71,7 +71,16 @@ bool render_ledger_sync(RenderLedger *l,const IoFrame *frame,size_t *uploaded) {
         uint32_t *slots=realloc(l->draw_slots,frame->instance_count*sizeof(*slots));
         if(!slots)goto fail;l->draw_slots=slots;l->draw_capacity=frame->instance_count;
     }
-    for(size_t i=0;i<frame->instance_count;i++){
+    const IoInstanceUpdates *updates=&frame->instance_updates;
+    IoInstancePatch patch=updates->main;
+    bool reuse=has_base && updates->base_serial==l->revision &&
+        updates->world==l->source && frame->instance_count==l->draw_gpu.used/sizeof(uint32_t) &&
+        patch.first<=frame->instance_count && patch.count<=frame->instance_count-patch.first;
+    size_t first=reuse?patch.first:0;
+    size_t end_index=reuse?first+patch.count:frame->instance_count;
+    bool slots_changed=!reuse;
+    if(reuse && !patch.count)return true;
+    for(size_t i=first;i<end_index;i++){
         const IoRenderProposal *proposal=&frame->proposals[i];
         if(!proposal->item_id || !proposal->version)goto fail;
         if(!rehash(l,l->count+1))goto fail;
@@ -85,7 +94,7 @@ bool render_ledger_sync(RenderLedger *l,const IoFrame *frame,size_t *uploaded) {
                 /* Previously seen, now invisible records exhausted storage. Rebuild
                    from this complete proposal rather than failing the frame. */
                 invalidate(l);
-                return render_ledger_sync(l,frame,uploaded);
+                return render_ledger_sync(l,frame,false,uploaded);
             }
             if(!reserve(l,slot+1))goto fail;
             l->count++;l->map[at]=slot+1;
@@ -100,6 +109,7 @@ bool render_ledger_sync(RenderLedger *l,const IoFrame *frame,size_t *uploaded) {
             out->joint[0]=in->joint_offset;out->joint[1]=out->joint[2]=out->joint[3]=0;
             l->entries[slot].version=proposal->version;l->dirty[slot]=1;
         }
+        if(reuse && l->draw_slots[i]!=slot)slots_changed=true;
         l->draw_slots[i]=(uint32_t)slot;
     }
     DynamicBuffer *b=&l->records_gpu;
@@ -129,8 +139,10 @@ bool render_ledger_sync(RenderLedger *l,const IoFrame *frame,size_t *uploaded) {
         }
         b->used=bytes;if(bytes>b->peak_used)b->peak_used=bytes;
     }
-    if(!dynamic_buffer_upload(&l->draw_gpu,l->draw_slots,frame->instance_count,sizeof(uint32_t)))goto fail;
-    *uploaded+=l->draw_gpu.used;
+    if(slots_changed){
+        if(!dynamic_buffer_upload(&l->draw_gpu,l->draw_slots,frame->instance_count,sizeof(uint32_t)))goto fail;
+        *uploaded+=l->draw_gpu.used;
+    }
     if(bytes){
         glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_BUFFER,l->texture);
         glTexBuffer(GL_TEXTURE_BUFFER,GL_RGBA32UI,b->id);

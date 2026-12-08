@@ -118,7 +118,7 @@ impl<D: TraversalExecutor> RouteCoordinator<D> {
             .executor
             .validate(world)
             .map_err(|e| format!("executor: {e:?}"))?;
-        if binding.familiar_points.len() > 256
+        if binding.familiar_points.len() > MAX_FAMILIAR_POINTS
             || binding.familiar_points.iter().any(|p| !p.finite())
         {
             return Err("invalid familiar points".into());
@@ -395,7 +395,7 @@ impl<D: TraversalExecutor> RouteCoordinator<D> {
                 start,
                 goal,
                 agent: self.follower.agent.clone(),
-                world: std::sync::Arc::new(world.snapshot()),
+                world: world.snapshot(),
                 familiar: self.familiar_points.clone(),
                 horizon: self.follower.horizon(),
                 priority: self.priority,

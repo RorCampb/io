@@ -1,4 +1,9 @@
 #![forbid(unsafe_code)]
+#![deny(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    clippy::disallowed_macros
+)]
 //! Exploration example plugin. Composes encounter rules on the same world, not another simulation.
 use io_encounter::{CombatEvent, Encounter, GameCommand, GameDefinition, GameError, Phase};
 use io_game::{GamePlugin, PluginInfo, PluginWorld, Tick};
@@ -419,10 +424,7 @@ impl GamePlugin for Village {
     type Event = CombatEvent;
     type Error = GameError;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "io-village",
-            version: 1,
-        }
+        PluginInfo::new("io-village")
     }
     fn validate(&self, world: &dyn WorldView) -> Result<(), GameError> {
         for id in std::iter::once(self.player).chain(self.npcs.iter().map(|n| n.id)) {

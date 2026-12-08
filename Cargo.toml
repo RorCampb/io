@@ -1,6 +1,6 @@
 [workspace]
-members = ["crates/io-types", "crates/io-world", "crates/io-assets", "crates/io-game", "crates/io-encounter", "crates/io-village", "crates/io-traversal", "crates/io-scene", "crates/io-editor", "plugins/io-locomotion", "crates/io-perception", "crates/io-playground"]
-default-members = [".", "crates/io-types", "crates/io-world", "crates/io-assets", "crates/io-game", "crates/io-encounter", "crates/io-village", "crates/io-traversal", "crates/io-scene", "crates/io-editor", "plugins/io-locomotion", "crates/io-perception", "crates/io-playground"]
+members = ["crates/io-types", "crates/io-world", "crates/io-assets", "crates/io-game", "crates/io-encounter", "crates/io-village", "crates/io-decision", "crates/io-planning", "crates/io-traversal", "crates/io-scene", "crates/io-editor", "plugins/io-locomotion", "plugins/io-lighting", "crates/io-perception", "crates/io-playground", "crates/io-profiler"]
+default-members = [".", "crates/io-types", "crates/io-world", "crates/io-assets", "crates/io-game", "crates/io-encounter", "crates/io-village", "crates/io-decision", "crates/io-planning", "crates/io-traversal", "crates/io-scene", "crates/io-editor", "plugins/io-locomotion", "plugins/io-lighting", "crates/io-perception", "crates/io-playground"]
 resolver = "2"
 
 [package]
@@ -11,7 +11,16 @@ edition = "2021"
 [lib]
 crate-type = ["staticlib", "rlib"]
 
+[features]
+snapshot-profiling = ["dep:io-profiler", "io-world/snapshot-profiling"]
+
+[[bin]]
+name = "io-snapshot-profile"
+path = "src/bin/io-snapshot-profile.rs"
+required-features = ["snapshot-profiling"]
+
 [dependencies]
+glam = "0.29.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 io-types = { path = "crates/io-types" }
@@ -24,5 +33,6 @@ io-traversal = { path = "crates/io-traversal" }
 io-playground = { path = "crates/io-playground" }
 io-scene = { path = "crates/io-scene" }
 io-editor = { path = "crates/io-editor" }
+io-profiler = { path = "crates/io-profiler", optional = true }
 
 io-locomotion = { path = "plugins/io-locomotion" }

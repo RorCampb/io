@@ -284,10 +284,7 @@ impl GamePlugin for Workshop {
     type Event = MovementEvent<LiftAction>;
     type Error = Error;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "lift-demo",
-            version: 1,
-        }
+        PluginInfo::new("lift-demo")
     }
     fn validate(&self, w: &dyn WorldView) -> Result<(), Error> {
         self.movement.validate(w)

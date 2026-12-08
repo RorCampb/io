@@ -96,7 +96,8 @@ pub(crate) struct PlanJob<P: RouteProvider> {
     pub start: Vec3,
     pub goal: NavigationGoal,
     pub agent: Agent<P>,
-    pub world: Arc<WorldSnapshot>,
+    /// Retain the version at admission while the live simulation advances.
+    pub world: WorldSnapshot,
     pub familiar: Vec<Vec3>,
     pub horizon: f32,
     pub priority: NavigationPriority,
@@ -132,7 +133,7 @@ impl<P: RouteProvider> Work<P> {
                     position, distance, ..
                 } => self.approach.destination(
                     nav,
-                    &*job.world,
+                    &job.world,
                     &job.agent,
                     job.start,
                     position,
@@ -154,11 +155,11 @@ impl<P: RouteProvider> Work<P> {
             }
         }
         if let Some(p) = job.familiar.pop() {
-            nav.familiarize(&*job.world, &mut job.agent, &[p]);
+            nav.familiarize(&job.world, &mut job.agent, &[p]);
         }
         // Fairness and cancellation are checked between expansions, not whole searches.
         if job.agent.status() == Status::Planning {
-            nav.advance(&*job.world, &mut job.agent, job.start, 1);
+            nav.advance(&job.world, &mut job.agent, job.start, 1);
         }
         self.slices += 1;
         if self.slices >= MAX_EXPANSIONS {
@@ -168,7 +169,7 @@ impl<P: RouteProvider> Work<P> {
             Status::Planning => false,
             Status::Following => match self.refinement.run(RefineRequest {
                 navigation: nav,
-                world: &*job.world,
+                world: &job.world,
                 agent: &mut job.agent,
                 start: job.start,
                 horizon: job.horizon,
@@ -187,7 +188,7 @@ impl<P: RouteProvider> Work<P> {
                 {
                     if let Some(p) = self.approach.destination(
                         nav,
-                        &*job.world,
+                        &job.world,
                         &job.agent,
                         job.start,
                         position,

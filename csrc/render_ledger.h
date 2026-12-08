@@ -26,5 +26,5 @@ typedef struct RenderLedger {
 bool render_ledger_init(RenderLedger *ledger, size_t max_texels);
 void render_ledger_destroy(RenderLedger *ledger);
 /* Applies the proposal and returns upload bytes. Failure invalidates the ledger. */
-bool render_ledger_sync(RenderLedger *ledger, const IoFrame *frame, size_t *uploaded);
+bool render_ledger_sync(RenderLedger *ledger, const IoFrame *frame, bool has_base, size_t *uploaded);
 #endif

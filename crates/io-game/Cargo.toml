@@ -7,3 +7,9 @@ edition = "2021"
 io-types = { path = "../io-types" }
 io-world = { path = "../io-world" }
 io-assets = { path = "../io-assets" }
+
+[dev-dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+syn = { version = "2", features = ["full", "visit"] }

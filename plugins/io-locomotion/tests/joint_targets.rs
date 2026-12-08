@@ -1,3 +1,8 @@
+#![allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "the test harness hosts the plugin"
+)]
 use io_assets::{load_model, Model};
 use io_game::stage::Stage;
 use io_locomotion::joints::{

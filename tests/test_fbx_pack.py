@@ -107,7 +107,7 @@ class ExportedMixamoTests(unittest.TestCase):
         package=json.loads((self.directory / "package.json").read_text())
         catalog=json.loads((self.directory / "catalog.json").read_text())
         names={a["name"] for a in self.gltf["animations"]}
-        self.assertEqual(len(names),26)
+        self.assertEqual(len(names),28)
         self.assertTrue({"body_block", "punching"}.issubset(names))
         self.assertEqual(names,set(package["assets"][0]["clips"]))
         self.assertEqual(names,{c["clip"] for c in catalog["clips"]})
@@ -116,6 +116,38 @@ class ExportedMixamoTests(unittest.TestCase):
             for sampler in animation["samplers"]:
                 self.assertIn(sampler.get("interpolation","LINEAR"),("LINEAR","STEP"))
             self.assertTrue(any(len(set(self.values(s["output"])))>1 for s in animation["samplers"]))
+
+    def test_common_area_talk_is_a_stationary_full_rig_loop(self):
+        talk = next(a for a in self.gltf["animations"] if a["name"] == "village_talk")
+        tracks = {(c["target"]["node"], c["target"]["path"]): talk["samplers"][c["sampler"]]
+                  for c in talk["channels"]}
+        hip = next(i for i, n in enumerate(self.gltf["nodes"]) if n["name"] == "mixamorig:Hips")
+        hips = tracks.pop((hip, "translation"))
+        self.assertAlmostEqual(self.values(hips["input"])[-1][0], 355/60, places=5)
+        positions = self.values(hips["output"])
+        self.assertLess(math.dist(positions[0], positions[-1]), .01)
+        self.assertEqual(set(tracks), {(i, "rotation") for i in self.gltf["skins"][0]["joints"]})
+        for sampler in tracks.values():
+            rotations = self.values(sampler["output"])
+            self.assertGreater(abs(sum(a*b for a, b in zip(rotations[0], rotations[-1]))), .999)
+
+    def test_village_walk_loops_in_place_across_the_full_rig(self):
+        walk = next(a for a in self.gltf["animations"] if a["name"] == "village_walk")
+        tracks = {(c["target"]["node"], c["target"]["path"]): walk["samplers"][c["sampler"]]
+                  for c in walk["channels"]}
+        hip = next(i for i, n in enumerate(self.gltf["nodes"]) if n["name"] == "mixamorig:Hips")
+        hips = tracks.pop((hip, "translation"))
+        keys = self.values(hips["input"])
+        self.assertEqual(len(keys), 58)
+        self.assertAlmostEqual(keys[-1][0], .95, places=5)
+        positions = self.values(hips["output"])
+        self.assertLess(math.dist(positions[0], positions[-1]), .01)
+        self.assertGreater(max(p[2] for p in positions) - min(p[2] for p in positions), 1.)
+        self.assertEqual(set(tracks), {(i, "rotation") for i in self.gltf["skins"][0]["joints"]})
+        for sampler in tracks.values():
+            rotations = self.values(sampler["output"])
+            dot = sum(a*b for a, b in zip(rotations[0], rotations[-1]))
+            self.assertGreater(abs(dot), .999)
 
     def test_retargeted_attacks_preserve_joint_offsets_and_preview_speed(self):
         joints=set(self.gltf["skins"][0]["joints"])

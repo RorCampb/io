@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fbx_pack_contract import (bone_mapping, check_skeleton, clip_id, mapped_signature,
                                planar_drift, select_fbx)
 
+from mixamo_rig import rig_bindings
+
 import bpy
 from mathutils import Matrix, Vector
 
@@ -274,6 +276,9 @@ def build(args, files):
                "assets":[{"name":"x_bot","file":"x_bot.glb","kind":"skinned","clips":sorted(actions)}],
                "appearances":[{"name":"x_bot","base_asset":"x_bot"}]}
     write = lambda path,data: path.write_text(json.dumps(data,indent=2)+"\n")
+    bindings = rig_bindings(base, actions)
+    if bindings:
+        package["assets"][0]["rig"] = bindings
     write(args.output / "package.json",package)
     write(args.output / "catalog.json",{"character":character.name,"bones":len(base),"clips":catalog})
     write(args.output / "gallery.json",scene_for(sorted(actions), speeds=args.speeds))

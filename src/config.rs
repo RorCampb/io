@@ -7,6 +7,8 @@ use std::path::Path;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SceneConfig {
+    #[serde(default)]
+    pub palm_light: bool,
     pub physical_reactions: Option<crate::reaction_demo::Definition>,
     #[serde(default)]
     pub interiors: Vec<InteriorConfig>,
@@ -15,6 +17,7 @@ pub struct SceneConfig {
     pub traversal: Option<io_playground::Definition>,
     pub exploration: Option<io_village::Definition>,
     pub terrain: Option<TerrainConfig>,
+    pub lighting: Option<LightingConfig>,
     pub game: Option<io_encounter::GameDefinition>,
     #[serde(default)]
     pub simulation: crate::timing::SimulationTiming,
@@ -64,6 +67,8 @@ pub struct ItemConfig {
     pub asset: Option<String>,
     pub appearance: Option<String>,
     pub visual_state: Option<String>,
+    /// A static, seeded grid of mesh instances represented by one world item.
+    pub foliage: Option<FoliageConfig>,
     pub on_death_visual_state: Option<String>,
     pub position: [f32; 3],
     #[serde(default)]
@@ -77,6 +82,27 @@ pub struct ItemConfig {
     #[serde(default = "default_health")]
     pub health: u32,
     pub on_death: Option<DeathAnimationConfig>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FoliageConfig {
+    pub seed: u64,
+    pub spacing: f32,
+    pub grid_size: u32,
+    pub mask: Vec<u32>,
+    #[serde(default)]
+    pub jitter: f32,
+    #[serde(default)]
+    pub random_yaw: bool,
+    #[serde(default)]
+    pub yaw_steps: u32,
+    #[serde(default = "ones")]
+    pub instance_scale: [f32; 3],
+    #[serde(default)]
+    pub scale_variation: f32,
+    /// Optional planar distance from the view target beyond which a baked ground
+    /// representation replaces these instances. Omitted for ordinary foliage.
+    pub bake_distance: Option<f32>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -133,6 +159,12 @@ impl SceneConfig {
         Ok(scene)
     }
     pub fn validate(&self) -> Result<(), String> {
+        if self.palm_light && self.traversal.is_none() {
+            return Err("palm_light requires a traversal player".into());
+        }
+        if let Some(lighting) = &self.lighting {
+            lighting.resolve(self.origin)?;
+        }
         if let Some(definition) = &self.physical_reactions {
             definition.validate()?;
         }
@@ -222,6 +254,63 @@ impl SceneConfig {
             return Err("invalid world or camera dimensions".into());
         }
         Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LightingConfig {
+    #[serde(default = "default_ambient")]
+    pub ambient: [f32; 3],
+    #[serde(default)]
+    pub lights: Vec<LightConfig>,
+}
+fn default_ambient() -> [f32; 3] { [0.3; 3] }
+fn default_light_color() -> [f32; 3] { [1.; 3] }
+fn default_light_intensity() -> f32 { 1. }
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LightConfig {
+    AmbientBox { id: u64, position: [f32; 3], half_extents: [f32; 3],
+        rotation_xyzw: Option<[f32; 4]>, color: [f32; 3], fade: f32 },
+    Directional { id: u64, direction: [f32; 3],
+        #[serde(default = "default_light_color")] color: [f32; 3],
+        #[serde(default = "default_light_intensity")] intensity: f32,
+        #[serde(default)] casts_shadows: bool },
+    Point { id: u64, position: [f32; 3], range: f32,
+        #[serde(default = "default_light_color")] color: [f32; 3],
+        #[serde(default = "default_light_intensity")] intensity: f32,
+        #[serde(default)] casts_shadows: bool },
+    Spot { id: u64, position: [f32; 3], direction: [f32; 3], range: f32,
+        inner_angle_degrees: f32, outer_angle_degrees: f32,
+        #[serde(default = "default_light_color")] color: [f32; 3],
+        #[serde(default = "default_light_intensity")] intensity: f32,
+        #[serde(default)] casts_shadows: bool },
+}
+impl LightingConfig {
+    pub fn resolve(&self, origin: [f32; 3]) -> Result<io_world::Lighting, String> {
+        let v = |a: [f32; 3]| io_types::Vec3::new(a[0], a[1], a[2]);
+        let mut lights = Vec::with_capacity(self.lights.len());
+        for config in &self.lights {
+            let (id, kind, color, intensity, casts_shadows) = match *config {
+                LightConfig::AmbientBox { id, position, half_extents, rotation_xyzw, color, fade } =>
+                    (id, io_world::LightKind::AmbientBox {
+                        position: v(position) + v(origin),
+                        rotation: rotation_xyzw.map(io_types::Rotation::from_xyzw).transpose()?.unwrap_or_default(),
+                        half_extents: v(half_extents), fade,
+                    }, color, 1., false),
+                LightConfig::Directional { id, direction, color, intensity, casts_shadows } =>
+                    (id, io_world::LightKind::Directional { direction: v(direction) }, color, intensity, casts_shadows),
+                LightConfig::Point { id, position, range, color, intensity, casts_shadows } =>
+                    (id, io_world::LightKind::Point { position: v(position)+v(origin), range }, color, intensity, casts_shadows),
+                LightConfig::Spot { id, position, direction, range, inner_angle_degrees, outer_angle_degrees, color, intensity, casts_shadows } =>
+                    (id, io_world::LightKind::Spot { position: v(position)+v(origin), direction: v(direction), range,
+                        inner_angle: inner_angle_degrees.to_radians(), outer_angle: outer_angle_degrees.to_radians() }, color, intensity, casts_shadows),
+            };
+            lights.push(io_world::Light { id, kind, color, intensity, casts_shadows });
+        }
+        io_world::Lighting::new(self.ambient, lights)
     }
 }
 

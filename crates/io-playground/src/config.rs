@@ -27,9 +27,13 @@ pub struct Definition {
     #[serde(default)]
     pub barrier_cycles: Vec<crate::BarrierDefinition>,
     #[serde(default)]
+    pub village_life: Option<crate::life::Settings>,
+    #[serde(default)]
     pub battle: Option<BattleDefinition>,
     #[serde(default)]
     pub combat: Option<crate::combat::CombatSettings>,
+    #[serde(default)]
+    pub lighting: Option<io_lighting::Definition>,
 }
 impl Deref for Definition {
     type Target = Locomotion;
@@ -42,6 +46,7 @@ impl Definition {
         self.barrier_cycle.iter().chain(&self.barrier_cycles)
     }
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(lighting) = &self.lighting { lighting.validate()?; }
         if let Some(settings) = &self.combat { settings.validate()?; }
         if self.combat.is_some() && self.battle.as_ref().is_some_and(|b| b.combat.is_some()) {
             return Err("choose standalone or battle combat, not both".into());
@@ -105,6 +110,9 @@ impl Definition {
                     }
                 }
             }
+        }
+        if let Some(life) = &self.village_life {
+            life.validate(self)?;
         }
         if let Some(battle) = &self.battle {
             battle.validate()?;
@@ -225,7 +233,7 @@ impl NavigationDefinition {
         if let Some(settings) = self.athletics {
             settings.validate()?;
         }
-        if !(1..=128).contains(&self.expansions_per_tick) {
+        if !io_traversal::EXPANSIONS_PER_TICK.contains(&self.expansions_per_tick) {
             return Err("invalid navigation budget".into());
         }
         let mut names = std::collections::HashSet::from([player]);
@@ -243,7 +251,7 @@ impl NavigationDefinition {
                 || a.item.len() > 64
                 || !names.insert(a.item.as_str())
                 || a.goal.iter().any(|v| !v.is_finite())
-                || a.familiar_points.len() > 256
+                || a.familiar_points.len() > io_traversal::MAX_FAMILIAR_POINTS
                 || a.familiar_points.iter().flatten().any(|v| !v.is_finite())
             {
                 return Err("invalid navigation agent".into());

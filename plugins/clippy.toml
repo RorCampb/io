@@ -1,0 +1,24 @@
+# Session and the application own the live world and the simulation clock.
+disallowed-types = [
+    { path = "io_world::World", reason = "read through WorldView and make checked changes through PluginWorld" },
+]
+disallowed-methods = [
+    { path = "io_world::World::simulate", reason = "only the host integrates the world" },
+    { path = "io_world::World::simulate_with", reason = "only the host integrates the world" },
+    { path = "io_game::Session::step", reason = "forward the host tick to composed plugins" },
+    { path = "std::time::Instant::now", reason = "use simulation time from Tick" },
+    { path = "std::time::SystemTime::now", reason = "use simulation time from Tick" },
+    { path = "std::thread::sleep", reason = "plugin callbacks must not block" },
+    { path = "std::fs::read", reason = "pass resolved data from the application" },
+    { path = "std::fs::read_to_string", reason = "pass resolved data from the application" },
+    { path = "std::fs::File::open", reason = "pass resolved data from the application" },
+    { path = "io_assets::load_model", reason = "bind a model resolved by the application" },
+    { path = "io_assets::load_gltf_mesh", reason = "bind a mesh resolved by the application" },
+    { path = "io_assets::contract::AssetPackage::read", reason = "the application owns package loading" },
+    { path = "io_types::pose::Skeleton::node", reason = "resolve bone names at the asset boundary and pass node IDs" },
+    { path = "io_assets::Model::clip_index", reason = "resolve clip names at the asset boundary and pass clip IDs" },
+]
+disallowed-macros = [
+    { path = "std::include_bytes", reason = "bind assets in the application" },
+    { path = "std::include_str", reason = "pass configuration from the application" },
+]

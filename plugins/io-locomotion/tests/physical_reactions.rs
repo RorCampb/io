@@ -1,3 +1,8 @@
+#![allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "the test harness hosts the plugin"
+)]
 use io_assets::load_model;
 use io_game::{
     animation::ClipPoseStage, stage::Stage, FrameworkError, GamePlugin, PluginInfo, PluginWorld,
@@ -144,10 +149,7 @@ impl GamePlugin for ReactionPlugin {
     type Event = ();
     type Error = Error;
     fn info(&self) -> PluginInfo {
-        PluginInfo {
-            id: "physical-reaction-example",
-            version: 1,
-        }
+        PluginInfo::new("physical-reaction-example")
     }
     fn validate(&self, world: &dyn WorldView) -> Result<(), Error> {
         world

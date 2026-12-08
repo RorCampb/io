@@ -121,6 +121,28 @@ engine-local Z-up coordinates after import, before item placement/scale. They
 must be finite and ordered. They do not replace the unioned render envelope and
 are not collision shapes or destruction physics.
 
+## Rig bindings
+
+Each asset can supply an optional `rig` object. This applies to package assets
+and inline scene assets. The application chooses the roles each plugin needs.
+
+| Field | Values |
+| --- | --- |
+| `nodes` | Role to unique skeleton node name |
+| `clips` | Role to unique animation clip name |
+| `sockets` | Role to a rigid offset with `translation` in metres and `rotation_xyzw` |
+| `directions` | Role to a finite nonzero vector, normalized on load |
+
+All transforms and directions use engine coordinates after import. A socket is
+relative to the rigid bone frame with source-unit scale removed. The loader
+resolves aliases against the model once. Missing or ambiguous targets fail
+loading. The host checks required roles when binding a feature to an actor.
+
+For example, the [character package](../assets/weapon-animations/package.json)
+declares arm and clip roles, hand sockets and a model-space elbow pole. The
+[sword asset](../assets/dungeon/weapon-lab.json) supplies its own mesh-local
+`blade_tip` socket. The combat plugin receives indices and validated transforms.
+
 ## Author and Validate
 
 1. Export supported glTF meshes and named skeletal clips from the chosen tool.

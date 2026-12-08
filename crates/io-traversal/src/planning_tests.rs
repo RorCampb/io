@@ -166,7 +166,7 @@ fn job(actor: u64, attempt: u64, profile: u8, destination: u32) -> PlanJob<Line>
         start: point(0),
         goal: NavigationGoal::Position(point(destination)),
         agent: Agent::for_actor(actor, profile, point(destination)).unwrap(),
-        world: Arc::new(world.snapshot()),
+        world: world.snapshot(),
         familiar: vec![],
         horizon: 3.,
     }

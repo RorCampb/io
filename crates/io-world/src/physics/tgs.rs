@@ -156,7 +156,7 @@ impl Pair {
 pub(super) struct Step<'a> {
     pub bodies: &'a mut [Body],
     pub initial: &'a [InitialPose],
-    pub items: &'a [Item],
+    pub items: &'a crate::ItemStore,
     pub settings: PhysicsSettings,
     pub dt: f32,
     pub runtime: &'a mut Runtime,

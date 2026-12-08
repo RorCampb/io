@@ -345,7 +345,7 @@ impl<'t, 'o> Stage<PartStep<'t, 'o>> for PhysicalParts {
         }
         let dt = input.seconds;
         if !dt.is_finite()
-            || !(0. ..=0.25).contains(&dt)
+            || !(0. ..=super::MAX_PHYSICS_STEP_SECONDS).contains(&dt)
             || input.target.time() + 1e-5 < f64::from(dt)
             || self
                 .time

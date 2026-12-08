@@ -43,8 +43,96 @@
         "stand_to_cover",
         "stand_to_cover_2",
         "walking",
-        "walking_in_place"
-      ]
+        "walking_in_place",
+        "village_walk",
+        "village_talk"
+      ],
+      "rig": {
+        "nodes": {
+          "torso": "mixamorig:Spine",
+          "aim": "mixamorig:LeftArm",
+          "hand": "mixamorig:LeftHand",
+          "weapon_aim": "mixamorig:RightArm",
+          "weapon_hand": "mixamorig:RightHand",
+          "left_shoulder": "mixamorig:LeftShoulder",
+          "left_arm": "mixamorig:LeftArm",
+          "left_forearm": "mixamorig:LeftForeArm",
+          "left_hand": "mixamorig:LeftHand",
+          "left_handindex1": "mixamorig:LeftHandIndex1",
+          "left_handindex2": "mixamorig:LeftHandIndex2",
+          "left_handindex3": "mixamorig:LeftHandIndex3",
+          "left_handmiddle1": "mixamorig:LeftHandMiddle1",
+          "left_handmiddle2": "mixamorig:LeftHandMiddle2",
+          "left_handmiddle3": "mixamorig:LeftHandMiddle3",
+          "left_handring1": "mixamorig:LeftHandRing1",
+          "left_handring2": "mixamorig:LeftHandRing2",
+          "left_handring3": "mixamorig:LeftHandRing3",
+          "left_handpinky1": "mixamorig:LeftHandPinky1",
+          "left_handpinky2": "mixamorig:LeftHandPinky2",
+          "left_handpinky3": "mixamorig:LeftHandPinky3",
+          "left_handthumb1": "mixamorig:LeftHandThumb1",
+          "left_handthumb2": "mixamorig:LeftHandThumb2",
+          "left_handthumb3": "mixamorig:LeftHandThumb3",
+          "right_shoulder": "mixamorig:RightShoulder",
+          "right_arm": "mixamorig:RightArm",
+          "right_forearm": "mixamorig:RightForeArm",
+          "right_hand": "mixamorig:RightHand",
+          "right_handindex1": "mixamorig:RightHandIndex1",
+          "right_handindex2": "mixamorig:RightHandIndex2",
+          "right_handindex3": "mixamorig:RightHandIndex3",
+          "right_handmiddle1": "mixamorig:RightHandMiddle1",
+          "right_handmiddle2": "mixamorig:RightHandMiddle2",
+          "right_handmiddle3": "mixamorig:RightHandMiddle3",
+          "right_handring1": "mixamorig:RightHandRing1",
+          "right_handring2": "mixamorig:RightHandRing2",
+          "right_handring3": "mixamorig:RightHandRing3",
+          "right_handpinky1": "mixamorig:RightHandPinky1",
+          "right_handpinky2": "mixamorig:RightHandPinky2",
+          "right_handpinky3": "mixamorig:RightHandPinky3",
+          "right_handthumb1": "mixamorig:RightHandThumb1",
+          "right_handthumb2": "mixamorig:RightHandThumb2",
+          "right_handthumb3": "mixamorig:RightHandThumb3"
+        },
+        "clips": {
+          "punch": "punching",
+          "block": "body_block"
+        },
+        "sockets": {
+          "weapon": {
+            "translation": [
+              0,
+              0,
+              0.05
+            ],
+            "rotation_xyzw": [
+              0,
+              0,
+              -0.70710678,
+              0.70710678
+            ]
+          },
+          "procedural_weapon": {
+            "translation": [
+              0,
+              0,
+              0
+            ],
+            "rotation_xyzw": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        "directions": {
+          "elbow_pole": [
+            0,
+            0,
+            -1
+          ]
+        }
+      }
     }
   ],
   "appearances": [

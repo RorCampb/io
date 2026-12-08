@@ -72,10 +72,19 @@ penetration. There is no enemy damage, blade-to-blade binding, directional damag
 model, or automatic defensive protection in this lab. Guard is a physical pose,
 not an invulnerability flag. Existing punch combat remains in its original scene.
 
-Tune `traversal.combat.weapon`: `max_speed` (radians/second), `max_acceleration`
+Tune handling in `traversal.combat.weapon` with `max_speed` (radians/second), `max_acceleration`
 (radians/second squared), `stiffness`, and `damping`. The lab uses 22, 320, 1000, and
-45 respectively. `length` identifies the tip along hand-local +Y (0.9m for this
-mesh). `idle_clip`, `left_clip`, and `right_clip` select the imported references.
+45 respectively. The sword's mesh-local `rig.sockets.blade_tip` position gives
+the blade its direction and length (0.9m). A scene can override `length` in
+metres. Attachment, collision sweeps and the trace use the same grip transform.
+
+With `animated` enabled, the character asset supplies the `weapon_aim` and
+`weapon_hand` nodes, the `weapon` socket and the `weapon_idle`, `weapon_left`
+and `weapon_right` clips. A complete scene override of `idle_clip`, `left_clip`
+and `right_clip` also selects animated handling. Procedural handling uses
+`aim`, `hand` and the `procedural_weapon` socket. Both modes require a direct
+upper arm, elbow and hand chain and a model-space `elbow_pole` direction.
+
 Regenerate the scene with `python3 tools/build_weapon_demo.py`. The original FBXs
 remain untouched; the importer and the source paths are documented in `docs/mixamo.md`.
 
