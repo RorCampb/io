@@ -1,0 +1,50 @@
+{
+  "morning": [
+    ["Did you hear the bells before dawn?", "Yes. I was still kneading the dough."],
+    ["The orchard smells sweet today.", "The first apples are nearly ripe."],
+    ["I saw lanterns up on the ridge.", "The hill folk came down before daybreak."],
+    ["Someone left a pail by the well.", "With a red handle? That'll be mine."],
+    ["Is that mint I can smell?", "They've cut the verge by the herb stall."],
+    ["There's a fox in the east orchard.", "So that's where the hens went."],
+    ["The road up here gets steeper every day.", "It's the same hill. We're getting older."],
+    ["Who swept the square so early?", "I saw two children racing with brooms."],
+    ["The crows are making a racket.", "Someone spilled grain by the stalls."],
+    ["The brook ran brown this morning.", "It must have rained up in the hills."],
+    ["Does the west lane still flood?", "Only when you're wearing good boots."],
+    ["There's frost in the shade.", "The sun will see to it soon."]
+  ],
+  "familiar": [
+    ["Same time tomorrow, then?", "I'll save you a place."],
+    ["Did you mend that leaky roof?", "My kitchen is dry at last."],
+    ["You look better than yesterday.", "I finally got some sleep."],
+    ["I tried your recipe.", "Tell me you remembered the salt."],
+    ["I owe you for that favor.", "Just keep me company a while."],
+    ["I nearly went to our old spot.", "I miss the shade there."],
+    ["Your little tree has blossomed.", "I thought the winter had killed it."],
+    ["I saved you the last apple.", "You always were too generous."],
+    ["Still singing that tune?", "You're the one who taught it to me."],
+    ["How's that old dog of yours?", "Snoring by the door, as usual."],
+    ["Have you heard from your sister?", "Her letter came on the last cart."],
+    ["There's a seat by my fire for you.", "I'd like that. Thank you."]
+  ],
+  "supper": [
+    ["Pass the bread, would you?", "Here. I saved you the crust."],
+    ["The stew tastes different.", "I traded for a little thyme."],
+    ["Did you see who came by today?", "Tell me while I mend this sleeve."],
+    ["I heard the bells on the road home.", "They carry all the way to the hill."],
+    ["Any news from the square?", "Plenty. Most of it even true."],
+    ["Shall I bank the fire?", "One more log. My hands are cold."],
+    ["We are almost out of flour.", "I will stop at the market tomorrow."],
+    ["How was your day?", "Long. It is good to be home."]
+  ],
+  "evening": [
+    ["The square is quiet tonight.", "I like it this way."],
+    ["Can you hear the singing from here?", "Only when the wind turns."],
+    ["The swallows are out late.", "They're after the midges at the well."],
+    ["I can see smoke on the ridge.", "The shepherds will be cooking by now."],
+    ["I should have brought my cloak.", "Stand here, out of the wind."],
+    ["What a long day.", "Tomorrow we start all over again."],
+    ["You can see both towers from here.", "The blue one catches the last light."],
+    ["The lamps are lit already.", "The days are drawing in."]
+  ]
+}

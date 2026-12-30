@@ -5,7 +5,7 @@
 #include <string.h>
 
 typedef struct HudVertex {float x,y,u,v;uint32_t mask[2];float color[4];} HudVertex;
-enum { MAX_VERTICES=6*(8+8*(32+48+2)+HUD_LINE_COUNT*(HUD_LINE_LENGTH-1)+12*63+16*12+1024*(8+4)) };
+enum { MAX_VERTICES=6*(8+8*(32+48+2)+2*HUD_LINE_COUNT*(HUD_LINE_LENGTH-1)+12*63+16*12+1024*(8+4)) };
 
 static const char *vertex_source=
     "#version 410 core\n"
@@ -32,19 +32,13 @@ static GLuint compile(GLenum type,const char *source){
 void hud_reset(Hud *h){
     h->sampling=false;h->measured=false;h->worker=false;h->dirty=true;h->sample_frames=0;
 }
-void hud_set_tick_hz(Hud *h,uint32_t tick_hz){
-    if(h->tick_hz!=tick_hz){h->tick_hz=tick_hz;h->dirty=true;}
-}
 void hud_set_game(Hud *h,const IoGameView *game){
     if(memcmp(&h->game,game,sizeof(*game))!=0){h->game=*game;h->dirty=true;}
 }
 bool hud_contains_point(const Hud *h,float x,float y){
-    float scale=h->width<300?1.5f:2.f;
-    float left=fmaxf(4.f,h->width-118.f*scale-12.f);
-    if(x>=left && x<=left+118.f*scale && y>=12.f && y<=12.f+(4.f+12.f*HUD_LINE_COUNT)*scale)return true;
     float panel=fminf(500.f,(float)h->width*0.48f),font=panel/(64.f*6.f+12.f);
     unsigned int rows=h->game.line_count<12?h->game.line_count:12;
-    return h->game.enabled && x>=12.f && x<=12.f+panel && y>=12.f && y<=12.f+(rows*12.f+10.f)*font;
+    return h->game.enabled && rows && x>=12.f && x<=12.f+panel && y>=12.f && y<=12.f+(rows*12.f+10.f)*font;
 }
 bool hud_init(Hud *h){
     *h=(Hud){0};hud_reset(h);
@@ -77,48 +71,28 @@ void hud_presented(Hud *h,double now,const IoWorkerStats *worker){
     bool threaded=worker!=NULL;
     uint64_t tick=worker?worker->tick:0;
     if(!h->sampling || now<=h->sample_start || threaded!=h->worker || tick<h->start_tick){
-        h->sample_start=now;h->last_presented=now;h->interval_worst_ms=0.;h->sample_frames=0;h->start_tick=tick;
+        h->sample_start=now;h->sample_frames=0;h->start_tick=tick;
         h->sampling=true;h->worker=threaded;h->measured=false;h->dirty=true;
         if(worker)h->stats=*worker;
         return;
     }
     h->sample_frames++;
-    h->interval_worst_ms=fmax(h->interval_worst_ms,(now-h->last_presented)*1000.);
-    h->last_presented=now;
     double elapsed=now-h->sample_start;
     if(elapsed>=0.25){
         h->fps=(double)h->sample_frames/elapsed;
         h->simulation_hz=(double)(tick-h->start_tick)/elapsed;
-        h->frame_worst_ms=h->interval_worst_ms;h->interval_worst_ms=0.;
         if(worker)h->stats=*worker;
         h->measured=true;h->dirty=true;
         h->sample_start=now;h->sample_frames=0;h->start_tick=tick;
     }
 }
 void hud_lines(const Hud *h,char lines[HUD_LINE_COUNT][HUD_LINE_LENGTH]){
-    if(h->measured)snprintf(lines[0],48,"FPS %.1f",h->fps);
-    else snprintf(lines[0],48,"FPS --");
-    if(h->worker){
-        if(h->stats.status!=1)snprintf(lines[1],48,"SIM STOPPED");
-        else if(h->measured)snprintf(lines[1],48,"SIM %.1f HZ",h->simulation_hz);
-        else snprintf(lines[1],48,"SIM -- HZ");
-        snprintf(lines[2],48,"AGE %.0f MS",h->stats.snapshot_age_ms);
-    }else{
-        snprintf(lines[1],48,"SIM SYNC");
-        snprintf(lines[2],48,"RENDER CADENCE");
-    }
-    if(h->tick_hz)snprintf(lines[3],HUD_LINE_LENGTH,"BUDGET %.3f MS",1000./h->tick_hz);
-    else snprintf(lines[3],HUD_LINE_LENGTH,"BUDGET -- MS");
-    if(h->measured && h->fps>0.)snprintf(lines[4],HUD_LINE_LENGTH,"FRAME %.3f MS",1000./h->fps);
-    else snprintf(lines[4],HUD_LINE_LENGTH,"FRAME -- MS");
-    // Completion cadence includes waiting and missed deadlines, unlike solver CPU cost.
-    if(!h->worker)snprintf(lines[5],HUD_LINE_LENGTH,"UPDATE SYNC");
-    else if(h->stats.status!=1)snprintf(lines[5],HUD_LINE_LENGTH,"UPDATE STOPPED");
-    else if(!h->measured)snprintf(lines[5],HUD_LINE_LENGTH,"UPDATE -- MS");
-    else if(h->simulation_hz>0.)snprintf(lines[5],HUD_LINE_LENGTH,"UPDATE %.3f MS",1000./h->simulation_hz);
-    else snprintf(lines[5],HUD_LINE_LENGTH,"UPDATE STALLED");
-    if(h->measured)snprintf(lines[6],HUD_LINE_LENGTH,"WORST %.2f MS",h->frame_worst_ms);
-    else snprintf(lines[6],HUD_LINE_LENGTH,"WORST -- MS");
+    char fps[16]="--",updates[16]="--";
+    if(h->measured)snprintf(fps,sizeof(fps),"%.0f",h->fps);
+    if(!h->worker)strcpy(updates,"SYNC");
+    else if(h->stats.status!=1)strcpy(updates,"STOPPED");
+    else if(h->measured)snprintf(updates,sizeof(updates),"%.0f",h->simulation_hz);
+    snprintf(lines[0],HUD_LINE_LENGTH,"%s FPS   %s UPS",fps,updates);
 }
 
 // Five-bit rows, top to bottom. No external font, atlas, or text dependency.
@@ -197,10 +171,10 @@ bool hud_draw(Hud *h,int width,int height){
     glUniform2f(h->viewport_uniform,(float)width,(float)height);
     if(h->dirty||h->width!=width||h->height!=height){
         HudVertex vertices[MAX_VERTICES];int count=0;char lines[HUD_LINE_COUNT][HUD_LINE_LENGTH];hud_lines(h,lines);
-        float scale=width<300?1.5f:2.f,panel_width=118.f*scale;
-        float x=fmaxf(4.f,width-panel_width-12.f),y=12.f;
+        const float scale=width<300?1.f:1.5f;
+        const float x=fmaxf(4.f,width-12.f-(float)strlen(lines[0])*6.f*scale);
         const uint32_t full[2]={UINT32_MAX,7};const float bg[4]={0.025f,0.04f,0.05f,0.90f};
-        const float white[4]={0.94f,0.97f,1.f,1.f},yellow[4]={1.f,0.83f,0.2f,1.f},red[4]={1.f,0.38f,0.28f,1.f};
+        const float white[4]={0.94f,0.97f,1.f,1.f},yellow[4]={1.f,0.83f,0.2f,1.f};
         if(h->game.aim_crosshair){
             float cx=h->game.aim_x,cy=h->game.aim_y;
             quad(vertices,&count,cx-7.f,cy-1.f,14.f,2.f,full,white);
@@ -218,7 +192,7 @@ bool hud_draw(Hud *h,int width,int height){
             float w=(float)(a>b?a:b)*6.f*font+14.f,box=21.f*font+6.f;
             float left=fminf(width-w-3.f,fmaxf(3.f,c->x-w*.5f)),top=c->y-box-5.f;
             if(top<2.f||left<0.f||top>height||c->x<0.f||c->x>width)continue;
-            if((top<90.f&&left<515.f)||(top<193.f&&left+w>x))continue;
+            if((h->game.line_count && top<90.f && left<515.f)||(top<28.f&&left+w>x))continue;
             bool overlap=false;
             for(unsigned int j=0;j<used;j++){
                 struct CaptionRect r=placed[j];
@@ -270,20 +244,15 @@ bool hud_draw(Hud *h,int width,int height){
                 quad(vertices,&count,start+(float)j*6.f*font,hit.y,5.f*font,7.f*font,bits,color);
             }
         }
-        quad(vertices,&count,x,y,panel_width,(4.f+12.f*HUD_LINE_COUNT)*scale,full,bg);
-        for(int line=0;line<HUD_LINE_COUNT;line++){
-            float font=line==0?scale*1.5f:scale;
-            const float *color=line==0?(h->measured&&h->fps<55?red:yellow):white;
-            if(h->tick_hz && h->measured && line==4 && h->fps<(double)h->tick_hz*0.99)color=red;
-            if(h->tick_hz && h->measured && h->worker && line==5 &&
-                (h->stats.status!=1 || h->simulation_hz<(double)h->tick_hz*0.99))color=red;
-            for(size_t i=0;i<strlen(lines[line]);i++){
-                uint32_t bits[2];glyph(lines[line][i],bits);
-                quad(vertices,&count,x+6.f*scale+(float)i*6.f*font,y+5.f*scale+(float)line*12.f*scale,
-                    5.f*font,7.f*font,bits,color);
-            }
+        // A light one-pixel shadow keeps the digits legible over bright sky.
+        const float shadow[4]={.035f,.045f,.05f,.68f};
+        for(size_t i=0;lines[0][i];i++){
+            uint32_t bits[2];glyph(lines[0][i],bits);
+            float left=x+(float)i*6.f*scale;
+            quad(vertices,&count,left+1.f,13.f,5.f*scale,7.f*scale,bits,shadow);
+            quad(vertices,&count,left,12.f,5.f*scale,7.f*scale,bits,white);
         }
-        if(h->game.enabled){
+        if(h->game.enabled && h->game.line_count){
             unsigned int rows=h->game.line_count<12?h->game.line_count:12;
             float panel=fminf(500.f,(float)width*0.48f),font=panel/(64.f*6.f+12.f);
             quad(vertices,&count,12.f,12.f,panel,((float)rows*12.f+10.f)*font,full,bg);

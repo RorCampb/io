@@ -616,7 +616,7 @@ fn navigate(
     domain: io_traversal::navigation::Domain,
     hz: usize,
     seconds: usize,
-) {
+) -> f32 {
     assert!(world.set_pose(1, start, 0.));
     let mut movement = Movement::new(
         domain,
@@ -647,9 +647,18 @@ fn navigate(
         world,
     )
     .unwrap();
+    let direction = goal - start;
+    let mut min_cruise_speed = f32::INFINITY;
     for _ in 0..hz * seconds {
         game.step(world, &[], 1. / hz as f32).unwrap();
         let actor = world.item(1).unwrap();
+        let offset = actor.transform.anchor - start;
+        let fraction = (offset.x * direction.x + offset.y * direction.y)
+            / (direction.x * direction.x + direction.y * direction.y);
+        if (0.25..0.75).contains(&fraction) {
+            let velocity = game.movement.actor(1).unwrap().execution.actual_velocity;
+            min_cruise_speed = min_cruise_speed.min(velocity.x.hypot(velocity.y));
+        }
         assert!(character_fits(
             world,
             1,
@@ -673,6 +682,7 @@ fn navigate(
     );
     let delta = end - goal;
     assert!(delta.dot(delta).sqrt() < 0.02, "{end:?} != {goal:?}");
+    min_cruise_speed
 }
 
 #[test]
@@ -712,7 +722,7 @@ fn planner_and_real_motor_traverse_tilted_box_and_terrain_crest_at_multiple_rate
         };
         let start = support(Vec3::new(0.5, 0., 0.));
         let goal = support(Vec3::new(7.5, 0., 0.));
-        navigate(
+        let speed = navigate(
             &mut world,
             game.motor.clone(),
             start,
@@ -725,6 +735,8 @@ fn planner_and_real_motor_traverse_tilted_box_and_terrain_crest_at_multiple_rate
             hz,
             12,
         );
+        // A change of grade on a straight path must not trigger arrival braking.
+        assert!(speed.is_finite() && speed > 1.5, "hz={hz} crest speed={speed}");
     }
 }
 

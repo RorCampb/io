@@ -270,6 +270,9 @@ fn local_action_rechecks_collisions_after_admission() {
     ));
 }
 fn fixture_with_obstacles(obstacles: Vec<Item>) -> (World, Movement) {
+    walkers(obstacles, &[1])
+}
+fn walkers(obstacles: Vec<Item>, ids: &[u64]) -> (World, Movement) {
     let hero = Item {
         id: 1,
         renderable: Some(Default::default()),
@@ -318,12 +321,22 @@ fn fixture_with_obstacles(obstacles: Vec<Item>) -> (World, Movement) {
             })
             .collect(),
     };
-    let clips = Motion::ALL
-        .into_iter()
-        .enumerate()
-        .map(|(i, m)| (m, (i, 1.)))
-        .collect();
-    let motor = Motor::new(settings, 1, clips, &world).unwrap();
+    let bindings = ids
+        .iter()
+        .map(|&actor| {
+            let clips = Motion::ALL
+                .into_iter()
+                .enumerate()
+                .map(|(i, m)| (m, (i, 1.)))
+                .collect();
+            ActorBinding {
+                steering: SteeringSettings::default(),
+                motor: Motor::new(settings.clone(), actor, clips, &world).unwrap(),
+                can_crouch: true,
+                familiar_points: vec![],
+            }
+        })
+        .collect::<Vec<_>>();
     let movement = Movement::new(
         io_traversal::navigation::Domain {
             origin: [-9., -9., 0.],
@@ -331,12 +344,7 @@ fn fixture_with_obstacles(obstacles: Vec<Item>) -> (World, Movement) {
             cell_size: 0.5,
         },
         32,
-        vec![ActorBinding {
-            steering: SteeringSettings::default(),
-            motor,
-            can_crouch: true,
-            familiar_points: vec![],
-        }],
+        bindings,
         &world,
     )
     .unwrap();
@@ -591,6 +599,56 @@ fn notice_flood_does_not_restart_an_incomplete_inline_search() {
         game.movement.stats().expanded <= 120,
         "shared budget must still hold"
     );
+}
+
+#[test]
+fn head_on_walkers_pass_and_reach_their_original_goals() {
+    let mut other = fixture().0.item(1).unwrap().clone();
+    other.id = 3;
+    other.transform.anchor.x = 4.;
+    let (mut world, movement) = walkers(vec![other], &[1, 3]);
+    let mut game = Session::register(
+        LocalActionGame {
+            movement,
+            accepted: false,
+        },
+        &world,
+    )
+    .unwrap();
+    let mut tickets = vec![];
+    for (actor, x) in [(1, 5.), (3, -1.)] {
+        game.command(
+            &mut world,
+            LocalActionCommand::Navigation(NavigationRequest::Start {
+                actor,
+                goal: NavigationGoal::Position(Vec3::new(x, 0., 0.)),
+            }),
+        )
+        .unwrap();
+        assert!(game.accepted);
+        tickets.push(game.movement.actor(actor).unwrap().ticket);
+    }
+    let mut met = false;
+    let mut passed = false;
+    for _ in 0..600 {
+        game.step(&mut world, &[], 1. / 60.).unwrap();
+        let a = world.item(1).unwrap().transform.anchor;
+        let b = world.item(3).unwrap().transform.anchor;
+        let gap = (a.x - b.x).hypot(a.y - b.y);
+        assert!(gap >= 0.699);
+        met |= gap < 0.75;
+        passed |= a.x > b.x;
+        for &ticket in &tickets {
+            assert_eq!(game.movement.actor(ticket.actor).unwrap().ticket, ticket);
+        }
+    }
+    assert!(met && passed);
+    for actor in [1, 3] {
+        assert_eq!(
+            game.movement.actor(actor).unwrap().status,
+            NavigationStatus::Arrived
+        );
+    }
 }
 
 #[test]

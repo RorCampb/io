@@ -1,12 +1,20 @@
 //! A settlement policy for surface walkers. Jobs, needs and speech are game data.
 mod decisions;
+mod unloaded;
+pub use unloaded::UnloadedVillage;
+mod stories;
+pub use stories::{Act, News};
+use stories::{Album, Stories, Thread};
+mod faith;
+use faith::{Beliefs, Discussion};
+pub use faith::{FaithEvent, Practice};
 mod schedule;
 use super::{Behavior, Definition, Error, NavigationGoal, OnArrival, Status, TraversalService};
-use decisions::{Choice, Facts, Mind};
+use decisions::{Choice, EveningFacts, Facts, Mind};
 use io_types::Vec3;
-use io_world::{line_of_sight, WorldView};
+use io_world::{presence::Presence, WorldView};
 use schedule::Clock;
-pub use schedule::{Phase, Schedule};
+pub use schedule::{Home, Overnight, Phase, Schedule, Temple};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
@@ -54,7 +62,7 @@ impl Job {
         }
     }
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     pub item: String,
@@ -62,14 +70,16 @@ pub struct Profile {
     pub vendor: bool,
     #[serde(default)]
     pub hangouts: Vec<String>,
-    pub service_spot: Option<[f32; 3]>,
+    pub home: Option<Home>,
+    #[serde(default)]
+    pub faiths: BTreeMap<String, Practice>,
     pub name: String,
     pub job: Job,
     pub counter: [f32; 3],
     pub sociability: u8,
     pub diligence: u8,
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub schedule: Option<Schedule>,
@@ -143,23 +153,44 @@ enum Plan {
     Work,
     Walk(usize),
     Visit(usize),
-    Service,
+    Service(usize),
+    Supper,
+    Sleep,
 }
 impl Plan {
+    fn temple(self) -> Option<usize> {
+        if let Self::Service(k) = self {
+            Some(k)
+        } else {
+            None
+        }
+    }
+
     fn choice(self) -> Choice {
         match self {
-            Self::Idle | Self::Service => Choice::Idle,
+            Self::Idle | Self::Supper | Self::Sleep => Choice::Idle,
+            Self::Service(_) => Choice::Attend,
             Self::Work => Choice::Work,
             Self::Walk(_) => Choice::Walk,
             Self::Visit(_) => Choice::Visit,
         }
     }
 }
+#[derive(Clone, Copy, Debug)]
+pub struct ResidentClips {
+    pub idle: usize,
+    pub talk: usize,
+    pub seated: Option<usize>,
+    pub sleep: Option<usize>,
+}
+
 #[derive(Clone, Debug)]
 struct Person {
     actor: u64,
     binding: usize,
     mind: Mind,
+    beliefs: Beliefs,
+    memory: Album,
     work: Vec3,
     pos: Vec3,
     plan: Plan,
@@ -167,6 +198,7 @@ struct Person {
     idle_until: f32,
     in_combat: bool,
     arrived: bool,
+    approach: usize,
     working: f32,
     stock: u8,
     routine: f32,
@@ -179,10 +211,35 @@ struct Person {
     facing: Option<Vec3>,
     seed: u64,
     retry_at: f32,
+    reconsider_at: f32,
     shopped: bool,
-    clips: Option<(usize, usize)>,
+    clips: Option<ResidentClips>,
 }
 impl Person {
+    // Stop a long-range search outside the house. Inside, enter the aisle
+    // before approaching a chair so a seated neighbor cannot block the turn.
+    // A resumed resident already inside should never walk back to the porch.
+    fn approach_target(&mut self, home: &Home, destination: Vec3) -> Vec3 {
+        let path: &[([f32; 3], f32)] = match self.plan {
+            Plan::Supper => &[(home.porch, 1.3), (home.aisle, 0.42), (home.behind, 0.42)],
+            Plan::Sleep => &[(home.foot, 0.5)],
+            _ => return destination,
+        };
+        if self.plan == Plan::Supper && self.approach == 0 {
+            let center = (point(home.seat) + point(home.bed)).scaled(0.5);
+            if distance(self.pos, center) < 4.0 {
+                self.approach = 1;
+            }
+        }
+        while let Some(&(at, radius)) = path.get(self.approach) {
+            if distance(self.pos, point(at)) > radius {
+                return point(at);
+            }
+            self.approach += 1;
+        }
+        destination
+    }
+
     fn roll(&mut self, n: usize) -> usize {
         self.seed = self
             .seed
@@ -198,6 +255,7 @@ impl Person {
     }
     fn set_plan(&mut self, plan: Plan, now: f32) {
         self.plan = plan;
+        self.approach = 0;
         self.retry_at = 0.;
         self.since = now;
         self.arrived = plan == Plan::Idle;
@@ -211,8 +269,7 @@ struct Chat {
     asker: usize,
     other: usize,
     start: f32,
-    social: bool,
-    response: Option<String>,
+    thread: Option<Thread>,
     asking_for: Option<Job>,
     reply: bool,
     line: Arc<str>,
@@ -234,7 +291,9 @@ pub struct Village {
     last: f64,
     counts: Counts,
     clock: Clock,
-    speaker: Option<usize>,
+    stories: Stories,
+    speakers: Vec<usize>,
+    faith_events: Arc<Vec<FaithEvent>>,
     // The pair key is unordered. Only completed social exchanges build familiarity.
     bonds: BTreeMap<(u64, u64), u8>,
 }
@@ -251,6 +310,10 @@ pub struct Resident<'a> {
     pub idle: bool,
     pub working: bool,
     pub walking: bool,
+    pub attending: bool,
+    pub temple: Option<usize>,
+    pub devotion: &'a [u8],
+    pub preference: Option<usize>,
     pub listening: bool,
     pub social: bool,
     pub friendship: u8,
@@ -261,6 +324,17 @@ impl Village {
         def: &Definition,
         bindings: &[Behavior],
     ) -> Result<Self, String> {
+        Self::bind_residents(settings, def, |index| {
+            let b = &bindings[index];
+            Ok((b.actor, b.patrol_goal, b.patrol_goal))
+        })
+    }
+
+    fn bind_residents(
+        settings: &Settings,
+        def: &Definition,
+        mut resolve: impl FnMut(usize) -> Result<(u64, Vec3, Vec3), String>,
+    ) -> Result<Self, String> {
         let nav = def.navigation.as_ref().ok_or("missing navigation")?;
         let mind = Mind::new()?;
         let mut people = Vec::new();
@@ -270,18 +344,21 @@ impl Village {
                 .iter()
                 .position(|a| a.item == p.item)
                 .ok_or("unknown resident")?;
-            let b = &bindings[binding];
+            let (actor, work, pos) = resolve(binding)?;
             let mut person = Person {
-                actor: b.actor,
+                actor,
                 binding,
                 mind: mind.clone(),
-                work: b.patrol_goal,
-                pos: b.patrol_goal,
+                memory: Album::new(people.len(), 48),
+                beliefs: Beliefs::new(p, settings.schedule.as_ref()),
+                work,
+                pos,
                 plan: Plan::Work,
                 since: 0.,
                 idle_until: 0.,
                 in_combat: false,
                 arrived: false,
+                approach: 0,
                 working: 0.,
                 stock: 0,
                 routine: 0.,
@@ -292,8 +369,9 @@ impl Village {
                 free_at: 0.,
                 last_peer: None,
                 facing: None,
-                seed: b.actor,
+                seed: actor,
                 retry_at: 0.,
+                reconsider_at: 0.,
                 shopped: false,
                 clips: None,
             };
@@ -321,22 +399,32 @@ impl Village {
             last: 0.,
             counts: Counts::default(),
             clock: Clock::default(),
-            speaker: settings
-                .residents
+            stories: Stories::new()?,
+            speakers: settings
+                .schedule
                 .iter()
-                .position(|p| p.job == Job::Priestess),
+                .flat_map(|s| &s.temples)
+                .map(|t| {
+                    settings
+                        .residents
+                        .iter()
+                        .position(|p| p.name == t.speaker)
+                        .unwrap()
+                })
+                .collect(),
+            faith_events: Default::default(),
             bonds: BTreeMap::new(),
         })
     }
-    pub(super) fn bind_speech(
+    pub(super) fn bind_clips(
         &mut self,
-        clips: &BTreeMap<u64, (usize, usize)>,
+        clips: &BTreeMap<u64, ResidentClips>,
     ) -> Result<(), String> {
         for p in &mut self.people {
             p.clips = Some(
                 *clips
                     .get(&p.actor)
-                    .ok_or("unresolved village speech clip")?,
+                    .ok_or("unresolved village clips")?,
             );
         }
         Ok(())
@@ -348,26 +436,37 @@ impl Village {
         world: &mut io_game::PluginWorld<super::Event>,
     ) -> Result<(), Error> {
         for (i, p) in self.people.iter().enumerate() {
-            let Some((idle, talk)) = p.clips else {
+            let Some(ResidentClips { idle, talk, seated, sleep }) = p.clips else {
                 continue;
             };
             let old = world
                 .item(p.actor)
                 .and_then(|x| x.animation.as_ref())
                 .ok_or(Error::InvalidWorld)?;
-            if old.transitioning() || (old.clip() != idle && old.clip() != talk) {
+            if old.transitioning()
+                || (old.clip() != idle && old.clip() != talk && Some(old.clip()) != seated
+                    && Some(old.clip()) != sleep)
+            {
                 continue;
             }
             let speaking = !p.in_combat
                 && self
                     .chat(i)
-                    .is_some_and(|c| c.social && (c.asker == i) != c.reply);
-            let clip = if speaking { talk } else { idle };
+                    .is_some_and(|c| c.thread.is_some() && (c.asker == i) != c.reply);
+            let clip = if !p.in_combat && p.arrived && p.plan == Plan::Sleep {
+                sleep.unwrap_or(idle)
+            } else if !p.in_combat && p.arrived && matches!(p.plan, Plan::Service(_) | Plan::Supper) {
+                seated.unwrap_or(idle)
+            } else if speaking {
+                talk
+            } else {
+                idle
+            };
             if old.clip() != clip {
                 let mut state = io_world::AnimationState::looping(clip);
                 state.set_root_motion(io_types::RootMotion::InPlace);
                 let next = old
-                    .transition_to(state, 0.18)
+                    .transition_to(state, if Some(clip) == sleep { 0.8 } else if Some(clip) == seated { 0.45 } else { 0.18 })
                     .map_err(|_| Error::InvalidWorld)?;
                 if !world.set_animation(p.actor, next) {
                     return Err(Error::InvalidWorld);
@@ -378,6 +477,12 @@ impl Village {
     }
     pub(super) fn controls(&self, actor: u64) -> bool {
         self.people.iter().any(|p| p.actor == actor)
+    }
+    pub fn last_social_update(&self) -> f64 {
+        self.last
+    }
+    pub fn bond_count(&self) -> usize {
+        self.bonds.len()
     }
     pub fn counts(&self) -> Counts {
         self.counts
@@ -398,22 +503,24 @@ impl Village {
                 .filter(|c| (c.asker == i) != c.reply)
                 .map(|c| c.line.as_ref())
                 .or_else(|| {
-                    if self.speaker == Some(i) {
-                        self.sermon_line()
-                    } else {
-                        None
-                    }
+                    self.speakers
+                        .iter()
+                        .position(|&n| n == i)
+                        .and_then(|k| self.sermon_line(k))
                 });
-            let listening = p.plan == Plan::Service
-                && p.arrived
-                && !p.in_combat
-                && self.sermon_line().is_some();
+            let temple = p.plan.temple();
+            let listening =
+                p.arrived && !p.in_combat && temple.and_then(|k| self.sermon_line(k)).is_some();
             let activity = match (partner, p.plan, p.arrived) {
                 _ if p.in_combat => "In combat",
                 (Some(_), _, _) => "Talking",
-                (_, Plan::Service, false) => "To church",
-                (_, Plan::Service, true) if listening => "Listening",
-                (_, Plan::Service, true) => "Waiting for the sermon",
+                (_, Plan::Supper, false) => "Going home",
+                (_, Plan::Supper, true) => "At supper",
+                (_, Plan::Sleep, false) => "Going to bed",
+                (_, Plan::Sleep, true) => "Sleeping",
+                (_, Plan::Service(_), false) => "To church",
+                (_, Plan::Service(_), true) if listening => "Listening",
+                (_, Plan::Service(_), true) => "Waiting for the sermon",
                 (_, Plan::Work, true) if profile.job == Job::Priestess => profile.job.task(),
                 (_, Plan::Idle, _) => "Idle",
                 (_, Plan::Work, true) if p.stock >= 3 => "Tending stock",
@@ -433,8 +540,12 @@ impl Village {
                 speech,
                 stock: p.stock,
                 vendor: profile.vendor,
+                attending: temple.is_some() && !p.in_combat,
+                temple,
+                preference: p.beliefs.preference(),
+                devotion: &p.beliefs.scores,
                 listening,
-                social: chat.is_some_and(|c| c.social),
+                social: chat.is_some_and(|c| c.thread.is_some()),
                 friendship: partner.map_or(0, |j| self.friendship(p.actor, j)),
                 in_combat: p.in_combat,
                 idle: !p.in_combat && partner.is_none() && p.plan == Plan::Idle,
@@ -446,7 +557,11 @@ impl Village {
 
     fn destination(&self, i: usize) -> Vec3 {
         match self.people[i].plan {
-            Plan::Service => point(self.settings.residents[i].service_spot.unwrap()),
+            Plan::Service(k) => {
+                point(self.settings.residents[i].faiths[&self.temples()[k].name].service_spot)
+            }
+            Plan::Supper => point(self.settings.residents[i].home.as_ref().unwrap().seat),
+            Plan::Sleep => point(self.settings.residents[i].home.as_ref().unwrap().bed),
             Plan::Idle => self.people[i].pos,
             Plan::Work => self.people[i].work,
             Plan::Walk(k) => point(self.settings.commons[k]),
@@ -454,12 +569,12 @@ impl Village {
         }
     }
     // Only a nearby, visible pair can exchange information or stock. Check again at reply time.
-    fn close(&self, i: usize, j: usize, world: &dyn WorldView) -> bool {
+    fn close(&self, i: usize, j: usize, presence: Presence<'_>) -> bool {
         let (a, b) = (&self.people[i], &self.people[j]);
         !a.in_combat
             && !b.in_combat
             && (0.6..=2.85).contains(&distance(a.pos, b.pos))
-            && line_of_sight(world, a.actor, b.actor).unwrap_or(false)
+            && presence.visible(a.actor, b.actor)
     }
     fn reply(&mut self, i: usize, j: usize, request: Option<Job>, now: f32) -> String {
         let profiles = &self.settings.residents;
@@ -502,13 +617,13 @@ impl Village {
             "I haven't seen any today.".into()
         }
     }
-    fn conversations(&mut self, now: f32, world: &dyn WorldView) {
+    fn conversations(&mut self, now: f32, presence: Presence<'_>) {
         for k in (0..self.chats.len()).rev() {
             let c = &self.chats[k];
             let (i, j) = (c.asker, c.other);
             let age = now - c.start;
-            let turn = if c.social { 6. } else { 3. };
-            if age >= turn * 2. || !self.close(i, j, world) {
+            let turn = if c.thread.is_some() { 6. } else { 3. };
+            if age >= turn * 2. || !self.close(i, j, presence) {
                 self.chats.swap_remove(k);
                 for (a, b) in [(i, j), (j, i)] {
                     let p = &mut self.people[a];
@@ -526,11 +641,11 @@ impl Village {
                     }
                 }
             } else if age >= turn && !c.reply {
-                let answer = if c.social {
+                let answer = if let Some(thread) = c.thread.clone() {
                     let (a, b) = (self.people[i].actor, self.people[j].actor);
                     let bond = self.bonds.entry((a.min(b), a.max(b))).or_default();
                     *bond = bond.saturating_add(1);
-                    c.response.clone().unwrap()
+                    self.answer_topic(i, j, thread, presence)
                 } else {
                     self.reply(i, j, c.asking_for, now)
                 };
@@ -539,20 +654,38 @@ impl Village {
             }
         }
     }
-    fn pair(&mut self, now: f32, world: &dyn WorldView) {
-        if self.phase().service() {
+    fn pair(&mut self, now: f32, presence: Presence<'_>) {
+        if self.phase() == Phase::Night {
             return;
         }
+        let supper = self.phase() == Phase::Supper;
+        let evening = self.phase().service();
         // Only match pairs who both prefer the interaction. Give deliveries priority,
         // then choose the closest pair before considering the remaining neighbors.
         let mut candidates = Vec::new();
         for (i, a) in self.people.iter().enumerate() {
-            if a.in_combat || now < a.free_at || self.chat(i).is_some() {
+            if (supper && !(a.plan == Plan::Supper && a.arrived))
+                || (evening && !matches!(a.plan, Plan::Idle | Plan::Walk(_)))
+                || a.in_combat
+                || now < a.free_at
+                || self.chat(i).is_some()
+            {
                 continue;
             }
             for (j, b) in self.people.iter().enumerate().skip(i + 1) {
                 let d = distance(a.pos, b.pos);
                 if b.in_combat || d > 2.85 || now < b.free_at || self.chat(j).is_some() {
+                    continue;
+                }
+                if supper && (!b.arrived || b.plan != Plan::Supper
+                    || self.settings.residents[i].home.as_ref().unwrap().house
+                        != self.settings.residents[j].home.as_ref().unwrap().house)
+                {
+                    continue;
+                }
+                if evening
+                    && (!matches!(b.plan, Plan::Idle | Plan::Walk(_)) || !self.shared_area(i, j))
+                {
                     continue;
                 }
                 let supply = |p: &Person, k: usize| {
@@ -561,7 +694,7 @@ impl Village {
                         && self.settings.residents[k].job == p.need
                         && self.people[k].stock > 0
                 };
-                let sale = supply(a, j) || supply(b, i);
+                let sale = !supper && !evening && (supply(a, j) || supply(b, i));
                 if self.phase() == Phase::Afternoon && !sale {
                     continue;
                 }
@@ -577,7 +710,7 @@ impl Village {
                 let willing = |p: &Person| {
                     p.mind.choose(p.plan.choice(), false, false, Some(bonus)) == Choice::Talk
                 };
-                if !willing(a) || !willing(b) || !self.close(i, j, world) {
+                if !willing(a) || !willing(b) || !self.close(i, j, presence) {
                     continue;
                 }
                 let first = supply(a, j)
@@ -612,34 +745,27 @@ impl Village {
                 (_, _, 1) => format!("Seen anyone selling {goods}?"),
                 (_, _, _) => format!("I'm looking for {goods}, {name}."),
             };
-            let social = at_meeting && (a.lead.is_some() || a.roll(3) != 0);
-            let (line, response) = if social {
-                let (question, answer) = match a.roll(4) {
-                    0 if familiar => ("Same time tomorrow, then?", "I'll save you a place."),
-                    0 => (
-                        "Did you hear the bells before dawn?",
-                        "Yes. Seren was already at the chapel.",
-                    ),
-                    1 => (
-                        "The orchard smells sweet today.",
-                        "The first apples are nearly ripe.",
-                    ),
-                    2 => (
-                        "I saw lanterns up on the ridge.",
-                        "The hill folk came down before daybreak.",
-                    ),
-                    _ => (
-                        "Will you be at the service tonight?",
-                        "I'll meet you by the chapel doors.",
-                    ),
+            let social = supper || at_meeting && (evening || a.lead.is_some() || a.roll(3) != 0);
+            let (line, thread) = if social {
+                let pool = if supper {
+                    "supper"
+                } else if evening {
+                    "evening"
+                } else if familiar {
+                    "familiar"
+                } else {
+                    "morning"
                 };
-                (question.to_string(), Some(answer.to_string()))
+                let pairs = &self.settings.schedule.as_ref().unwrap().small_talk[pool];
+                let [question, answer] = &pairs[a.roll(pairs.len())];
+                let (line, thread) =
+                    self.open_topic(i, j, (question.clone(), answer.clone()), presence);
+                (line, Some(thread))
             } else {
                 (line, None)
             };
             self.chats.push(Chat {
-                social,
-                response,
+                thread,
                 asker: i,
                 other: j,
                 start: now,
@@ -706,20 +832,113 @@ impl Village {
             return;
         }
         self.chats.clear();
+        if phase == Phase::Morning {
+            self.faith_events = Default::default();
+            self.new_memory_day();
+            for p in &mut self.people {
+                p.beliefs.new_day();
+            }
+        }
         for (p, profile) in self.people.iter_mut().zip(&self.settings.residents) {
             if phase == Phase::Morning {
                 p.shopped = false;
             }
-            let plan = if phase.service() && profile.job != Job::Priestess {
-                Plan::Service
-            } else if phase == Phase::Morning && !profile.vendor {
-                Plan::Idle
-            } else {
-                Plan::Work
+            if phase.service() && profile.job != Job::Priestess {
+                // The market closes, but a place in the church is only an option.
+                if matches!(p.plan, Plan::Visit(_)) {
+                    p.set_plan(Plan::Idle, now);
+                }
+                p.reconsider_at = now;
+                continue;
+            }
+            let plan = match phase {
+                Phase::Morning if !profile.vendor => Plan::Idle,
+                Phase::Supper => Plan::Supper,
+                Phase::Night => Plan::Sleep,
+                _ => Plan::Work,
             };
             p.set_plan(plan, now);
             // Spread searches across ticks instead of launching a town-wide burst.
             p.retry_at = now + p.roll(32) as f32 * 0.25;
+        }
+    }
+
+    // Read the previous tick's intentions for every resident before applying new
+    // choices. A friend's decision cannot cascade through the roster in one tick.
+    fn evening_facts(&self, i: usize, presence: Presence<'_>) -> Option<EveningFacts> {
+        if !self.phase().service() || self.speakers.contains(&i) {
+            return None;
+        }
+        let schedule = self.settings.schedule.as_ref()?;
+        let p = &self.people[i];
+        let profile = &self.settings.residents[i];
+        let gathering = self.phase() == Phase::Gathering;
+        let mut seconds_left = schedule.sermon_seconds - self.clock.elapsed;
+        if gathering {
+            seconds_left += schedule.gathering_seconds;
+        }
+        let danger = self.people.iter().any(|q| {
+            q.in_combat && distance(q.pos, p.pos) <= 12. && presence.visible(p.actor, q.actor)
+        });
+        schedule
+            .temples
+            .iter()
+            .enumerate()
+            .map(|(k, t)| {
+                let practice = &profile.faiths[&t.name];
+                let friends = self
+                    .people
+                    .iter()
+                    .filter(|q| {
+                        q.plan == Plan::Service(k)
+                            && !q.in_combat
+                            && self.friendship(p.actor, q.actor) >= 2
+                    })
+                    .take(3)
+                    .count() as u8;
+                EveningFacts {
+                    temple: k,
+                    gathering,
+                    seconds_left: seconds_left as f32,
+                    devotion: p.beliefs.scores[k],
+                    affinity: practice.priestess_affinity,
+                    priestess_bond: self.friendship(p.actor, self.people[self.speakers[k]].actor),
+                    friends,
+                    danger,
+                    meters: distance(p.pos, point(practice.service_spot)),
+                    pending_errand: p.lead.is_some() && !p.shopped,
+                    sociability: profile.sociability,
+                    vendor: profile.vendor,
+                }
+            })
+            .max_by_key(|e| e.rank())
+    }
+
+    fn choose_evening(&mut self, i: usize, now: f32) {
+        let p = &mut self.people[i];
+        // Once accepted, finish the trip and stay for the service. Combat preempts it.
+        if p.plan.temple().is_some() || now < p.reconsider_at || self.speakers.contains(&i) {
+            return;
+        }
+        p.reconsider_at = now + 5.;
+        let current = p.plan.choice();
+        let chosen = p.mind.choose(current, true, false, None);
+        if current == chosen {
+            if matches!(p.plan, Plan::Walk(_)) && p.arrived {
+                p.set_plan(Plan::Idle, now);
+                p.reconsider_at = p.idle_until;
+            }
+            return;
+        }
+        match chosen {
+            Choice::Attend => {
+                p.set_plan(Plan::Service(p.mind.selected_temple()), now);
+                p.retry_at = now + p.roll(24) as f32 * 0.25;
+            }
+            Choice::Work => p.set_plan(Plan::Work, now),
+            Choice::Idle => p.set_plan(Plan::Idle, now),
+            Choice::Walk => self.stroll(i, now),
+            Choice::Visit | Choice::Talk => unreachable!("no sale or partner offered"),
         }
     }
 
@@ -749,7 +968,13 @@ impl Village {
             }
             return;
         }
-        if phase.service() || self.settings.residents[i].vendor {
+        if matches!(phase, Phase::Supper | Phase::Night) {
+            return;
+        }
+        if phase.service() {
+            return self.choose_evening(i, now);
+        }
+        if self.settings.residents[i].vendor {
             return;
         }
         if phase == Phase::Morning {
@@ -767,7 +992,7 @@ impl Village {
             }
             return;
         }
-        if self.speaker == Some(i) || p.shopped || now < p.retry_at || now < p.satisfied_until {
+        if self.speakers.contains(&i) || p.shopped || now < p.retry_at || now < p.satisfied_until {
             return;
         }
         // Only a resident with a lead may claim a free counter. All others work.
@@ -823,7 +1048,7 @@ impl Village {
         }
         let free = match p.plan {
             Plan::Idle => true,
-            Plan::Visit(_) | Plan::Service => false,
+            Plan::Visit(_) | Plan::Service(_) | Plan::Supper | Plan::Sleep => false,
             Plan::Walk(_) => p.arrived && age >= 2.,
             Plan::Work => p.arrived && age >= 4. || (visit.is_some() && age >= 1.),
         };
@@ -841,54 +1066,16 @@ impl Village {
             _ => {}
         }
     }
-    pub(super) fn update(
-        &mut self,
-        dt: f32,
-        world: &dyn WorldView,
-        movement: &mut TraversalService,
-        bindings: &mut [Behavior],
-        battle: Option<&super::battle::Battle>,
-    ) -> Result<(), Error> {
-        self.time += f64::from(dt);
-        // Battle takes ownership immediately, independent of the social tick.
-        let mut handoff = false;
-        if let Some(schedule) = &self.settings.schedule {
-            if self.clock.advance(schedule, f64::from(dt)) {
-                self.begin_phase(self.time as f32);
-                handoff = true;
-            }
-        }
-        if let Some(battle) = battle {
-            for p in &mut self.people {
-                let active = battle.engaged(p.actor) || movement.local_action_active(p.actor);
-                if active != p.in_combat {
-                    p.in_combat = active;
-                    bindings[p.binding].deferred_goal = None;
-                    handoff = true;
-                }
-            }
-        }
-        if !handoff && self.time - self.last < 0.24 {
-            return Ok(());
-        }
-        let elapsed = (self.time - self.last) as f32;
-        self.last = self.time;
+    // Both execution modes publish positions before this pass. All social
+    // choices read the same prior intentions before travel plans change.
+    fn social_update(&mut self, elapsed: f32, presence: Presence<'_>) {
         let now = self.time as f32;
-        let TraversalService::Surface(m) = movement else {
-            return Err(Error::InvalidInput);
-        };
-        for p in &mut self.people {
-            p.pos = world
-                .item(p.actor)
-                .ok_or(Error::InvalidWorld)?
-                .transform
-                .anchor;
-        }
-        self.conversations(now, world);
+        self.conversations(now, presence);
         for i in 0..self.people.len() {
             if self.people[i].in_combat || self.chat(i).is_some() {
                 continue;
             }
+            let evening = self.evening_facts(i, presence);
             let dest = self.destination(i);
             let p = &mut self.people[i];
             let arrived = distance(dest, p.pos) < 0.42;
@@ -915,6 +1102,7 @@ impl Village {
             p.mind.evaluate(
                 Duration::from_secs_f64(self.time),
                 Facts {
+                    evening,
                     stock: p.stock,
                     diligence: self.settings.residents[i].diligence,
                     routine: p.routine,
@@ -923,7 +1111,58 @@ impl Village {
                 },
             );
         }
-        self.pair(now, world);
+        self.hear_sermons(elapsed, presence);
+        self.pair(now, presence);
+    }
+
+    pub(super) fn update(
+        &mut self,
+        dt: f32,
+        world: &dyn WorldView,
+        movement: &mut TraversalService,
+        bindings: &mut [Behavior],
+        battle: Option<&super::battle::Battle>,
+    ) -> Result<(), Error> {
+        self.time += f64::from(dt);
+        // Battle takes ownership immediately, independent of the social tick.
+        let mut handoff = false;
+        if let Some(schedule) = &self.settings.schedule {
+            if self.clock.advance(schedule, f64::from(dt)) {
+                self.begin_phase(self.time as f32);
+                handoff = true;
+            }
+        }
+        if let Some(battle) = battle {
+            for p in &mut self.people {
+                let active = battle.engaged(p.actor) || movement.local_action_active(p.actor);
+                if active != p.in_combat {
+                    p.in_combat = active;
+                    if active && p.plan.temple().is_some() {
+                        p.set_plan(Plan::Idle, self.time as f32);
+                        p.reconsider_at = 0.;
+                    }
+                    bindings[p.binding].deferred_goal = None;
+                    handoff = true;
+                }
+            }
+        }
+        if !handoff && self.time - self.last < 0.24 {
+            return Ok(());
+        }
+        let elapsed = (self.time - self.last) as f32;
+        self.last = self.time;
+        let now = self.time as f32;
+        let TraversalService::Surface(m) = movement else {
+            return Err(Error::InvalidInput);
+        };
+        for p in &mut self.people {
+            p.pos = world
+                .item(p.actor)
+                .ok_or(Error::InvalidWorld)?
+                .transform
+                .anchor;
+        }
+        self.social_update(elapsed, Presence::Physical(world));
         for i in 0..self.people.len() {
             let index = self.people[i].binding;
             let b = &mut bindings[index];
@@ -940,17 +1179,35 @@ impl Village {
             let p = &self.people[i];
             let facing = if p.in_combat {
                 None
+            } else if p.arrived && matches!(p.plan, Plan::Supper | Plan::Sleep) {
+                let home = self.settings.residents[i].home.as_ref().unwrap();
+                // Keep bodies aligned with their bench or pillow during dialogue.
+                Some(if p.plan == Plan::Supper {
+                    point(home.table) - point(home.seat)
+                } else {
+                    point(home.foot) - point(home.bed)
+                })
             } else if let Some(j) = peer {
                 Some(self.people[j].pos - p.pos)
-            } else if p.arrived && p.plan == Plan::Service {
-                Some(self.people[self.speaker.unwrap()].work - p.pos)
+            } else if p.arrived && p.plan.temple().is_some() {
+                Some(self.people[self.speakers[p.plan.temple().unwrap()]].work - p.pos)
             } else if p.arrived && p.plan == Plan::Work {
                 Some(point(self.settings.residents[i].counter) - p.work)
             } else {
                 None
             };
-            let goal = (peer.is_none() && !p.arrived && now >= p.retry_at)
-                .then(|| NavigationGoal::Position(self.destination(i)));
+            let goal = if peer.is_none() && !p.arrived && now >= p.retry_at {
+                let dest = self.destination(i);
+                let target = if let Some(h) = &self.settings.residents[i].home {
+                    self.people[i].approach_target(h, dest)
+                } else {
+                    dest
+                };
+                Some(NavigationGoal::Position(target))
+            } else {
+                None
+            };
+            let p = &self.people[i];
             // Change facing only at transitions. The same motor still integrates rotation.
             if facing != p.facing {
                 let mut executor = m.executor(b.actor).ok_or(Error::InvalidWorld)?.clone();

@@ -1,0 +1,8 @@
+[package]
+name = "io-memory"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+io-decision = { path = "../../crates/io-decision" }
+io-nodes = { path = "../../crates/io-nodes" }

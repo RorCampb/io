@@ -1,0 +1,228 @@
+{
+  "format": "io.asset-package",
+  "version": 1,
+  "name": "tree-layers",
+  "coordinates": {
+    "units": "meters",
+    "up_axis": "+Y",
+    "handedness": "right",
+    "origin": "authored"
+  },
+  "requires": [
+    "opaque_materials"
+  ],
+  "assets": [
+    {
+      "name": "mesquite_base_01",
+      "file": "mesquite_base_01.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_base_02",
+      "file": "mesquite_base_02.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_crown_01",
+      "file": "mesquite_crown_01.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_crown_02",
+      "file": "mesquite_crown_02.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_foliage_layer_01",
+      "file": "mesquite_foliage_layer_01.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_foliage_layer_02",
+      "file": "mesquite_foliage_layer_02.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_foliage_layer_03",
+      "file": "mesquite_foliage_layer_03.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_tree_01",
+      "file": "mesquite_tree_01.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_tree_02",
+      "file": "mesquite_tree_02.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "oak_base_01",
+      "file": "oak_base_01.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "oak_base_02",
+      "file": "oak_base_02.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "oak_crown_01",
+      "file": "oak_crown_01.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "oak_crown_02",
+      "file": "oak_crown_02.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "oak_foliage_layer_01",
+      "file": "oak_foliage_layer_01.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "oak_foliage_layer_02",
+      "file": "oak_foliage_layer_02.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "oak_foliage_layer_03",
+      "file": "oak_foliage_layer_03.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "oak_tree_01",
+      "file": "oak_tree_01.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "oak_tree_02",
+      "file": "oak_tree_02.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_upright",
+      "file": "mesquite_upright.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_upright_base",
+      "file": "mesquite_upright_base.glb",
+      "kind": "static",
+      "clips": []
+    },
+    {
+      "name": "mesquite_upright_crown",
+      "file": "mesquite_upright_crown.glb",
+      "kind": "static",
+      "clips": []
+    }
+  ],
+  "appearances": [
+    {
+      "name": "mesquite_base_01",
+      "base_asset": "mesquite_base_01"
+    },
+    {
+      "name": "mesquite_base_02",
+      "base_asset": "mesquite_base_02"
+    },
+    {
+      "name": "mesquite_crown_01",
+      "base_asset": "mesquite_crown_01"
+    },
+    {
+      "name": "mesquite_crown_02",
+      "base_asset": "mesquite_crown_02"
+    },
+    {
+      "name": "mesquite_foliage_layer_01",
+      "base_asset": "mesquite_foliage_layer_01"
+    },
+    {
+      "name": "mesquite_foliage_layer_02",
+      "base_asset": "mesquite_foliage_layer_02"
+    },
+    {
+      "name": "mesquite_foliage_layer_03",
+      "base_asset": "mesquite_foliage_layer_03"
+    },
+    {
+      "name": "mesquite_tree_01",
+      "base_asset": "mesquite_tree_01"
+    },
+    {
+      "name": "mesquite_tree_02",
+      "base_asset": "mesquite_tree_02"
+    },
+    {
+      "name": "oak_base_01",
+      "base_asset": "oak_base_01"
+    },
+    {
+      "name": "oak_base_02",
+      "base_asset": "oak_base_02"
+    },
+    {
+      "name": "oak_crown_01",
+      "base_asset": "oak_crown_01"
+    },
+    {
+      "name": "oak_crown_02",
+      "base_asset": "oak_crown_02"
+    },
+    {
+      "name": "oak_foliage_layer_01",
+      "base_asset": "oak_foliage_layer_01"
+    },
+    {
+      "name": "oak_foliage_layer_02",
+      "base_asset": "oak_foliage_layer_02"
+    },
+    {
+      "name": "oak_foliage_layer_03",
+      "base_asset": "oak_foliage_layer_03"
+    },
+    {
+      "name": "oak_tree_01",
+      "base_asset": "oak_tree_01"
+    },
+    {
+      "name": "oak_tree_02",
+      "base_asset": "oak_tree_02"
+    },
+    {
+      "name": "mesquite_upright",
+      "base_asset": "mesquite_upright"
+    },
+    {
+      "name": "mesquite_upright_base",
+      "base_asset": "mesquite_upright_base"
+    },
+    {
+      "name": "mesquite_upright_crown",
+      "base_asset": "mesquite_upright_crown"
+    }
+  ]
+}

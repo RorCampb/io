@@ -158,8 +158,8 @@ impl Traversal {
         self.combat = Some(combat::Combat::new(settings, self.player(), bindings, world)?);
         Ok(self)
     }
-    pub fn with_village_speech(mut self, clips: &BTreeMap<u64, (usize, usize)>) -> Result<Self, String> {
-        self.village.as_mut().ok_or("missing village")?.bind_speech(clips)?;
+    pub fn with_village_clips(mut self, clips: &BTreeMap<u64, life::ResidentClips>) -> Result<Self, String> {
+        self.village.as_mut().ok_or("missing village")?.bind_clips(clips)?;
         Ok(self)
     }
     pub fn village_life(&self) -> Option<&life::Village> { self.village.as_ref() }

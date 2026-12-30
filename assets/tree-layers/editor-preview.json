@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dimensions": [200, 200, 40],
+  "origin": [100, 100, 0],
+  "camera": {"target": [0, 0, 2.5], "zoom": 0.65, "render_distance": 120},
+  "assets": [
+    {"name": "ground", "builtin": "box"},
+    {"name": "mesquite", "file": "mesquite_tree_01.glb"},
+    {"name": "live_oak", "file": "oak_tree_01.glb"}
+  ],
+  "items": [
+    {"name": "ground", "asset": "ground", "position": [-35, -30, -0.4], "scale": [70, 60, 0.4], "tint": [0.35, 0.39, 0.27]},
+    {"name": "mesquite", "asset": "mesquite", "position": [-9, 0, 0]},
+    {"name": "live oak", "asset": "live_oak", "position": [6, 0, 0]}
+  ]
+}

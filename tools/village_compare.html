@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Village Life · Simulation comparison</title>
+<style>
+:root{--ink:#183439;--quiet:#526666;--paper:#f7f5ed;--rule:#d2d2c6;--loaded:#005d64;--unloaded:#a34522}
+*{box-sizing:border-box}body{color:var(--ink);background:var(--paper);font:15px/1.5 system-ui,sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:auto;padding:24px 4vw 48px}
+header,section{border-top:1px solid var(--ink);padding:22px 0}header{border-block:2px solid var(--ink);padding:10px 0;display:flex;justify-content:space-between;gap:18px}
+header,small,th{font:600 11px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.07em}
+h1,h2,h3,p{margin:0}h1,h2,.num{font:normal 34px/1.12 Georgia,serif;letter-spacing:-.035em}h1{font-size:clamp(38px,6vw,68px);margin:32px 0 14px}
+h2{font-size:30px}h3{font-size:16px;margin:16px 0 4px}p{color:var(--quiet);margin:8px 0 14px}small{color:var(--quiet)}
+.grid,.stats{display:grid;grid-template-columns:1fr 1fr;gap:32px}.grid>*{min-width:0}.stats{grid-template-columns:repeat(3,1fr);margin:24px 0}.num{display:block;font-size:38px}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--rule);text-align:right;padding:7px 5px}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+th:nth-child(2),.loaded{color:var(--loaded)}th:nth-child(3),.unloaded{color:var(--unloaded)}
+svg{width:100%;display:block}svg text{font:12px system-ui;fill:var(--quiet)}.key{display:flex;gap:18px;align-items:center;margin:12px 0}
+.key b:before{content:"";display:inline-block;width:24px;border-top:3px solid currentColor;vertical-align:middle;margin-right:7px}.key b.unloaded:before{border-top-style:dashed}
+select{font:inherit;color:inherit;background:#fffdf7;border:1px solid var(--rule);padding:8px 14px;border-radius:6px}
+.border{border-top:1px solid var(--rule);padding-top:10px}.note{font-size:13px}details{margin-top:14px}summary{cursor:pointer}#daytable{overflow-x:auto}
+@media(max-width:750px){.grid{grid-template-columns:1fr;gap:16px}.stats{gap:12px}.num{font-size:26px}header,small{font-size:10px}td{font-size:13px}}
+</style>
+<main>
+<header><span>io &nbsp; / &nbsp; Village Life</span><span id="range"></span></header>
+<h1>One village, two simulations</h1>
+<p id="intro"></p><div id="headline" class="stats"></div>
+<section><h2>How beliefs changed</h2>
+<div class="key"><b class="loaded">Loaded</b><b class="unloaded">Unloaded</b></div>
+<div class="grid" id="plots"></div>
+<p id="diff"></p>
+<details><summary>Daily breakdown</summary><div id="daytable"></div></details></section>
+<section class="grid"><div><h2>Social activity</h2><p>Totals across the run. Relationships count unique pairs who completed a social exchange.</p><div id="social"></div></div>
+<div><h2>Where the time went</h2><p>Single release processes, run serially without rendering. Times are measured in seconds.</p><div id="timings"></div>
+<p class="note">Simulation time includes journal collection and day summaries. Process time includes setup, simulation and report output. CPU time includes user and kernel time. Peak memory is the process high-water mark, including scene setup.</p></div></section>
+<section><h2>Follow one resident</h2><p>Choose a resident to compare daily scores, choices and who influenced them. An asterisk marks different final preferences.</p>
+<select id="person" aria-label="Resident"></select>
+<div class="grid" id="individual"></div>
+</section>
+<section><h2>Reading the results</h2>
+<p>Both modes start with the same 50 residents, jobs, relationships, beliefs, scene IDs and random seeds. The preference charts exclude the two priestesses. A preference needs a score of at least 35 and a lead of at least five. Each line connects daily snapshots.</p>
+<p>The loaded village walks physical routes at 60 Hz with inline navigation. The unloaded village schedules arrivals from straight-line distance and walking speed, then evaluates social decisions every simulation second and at phase changes. Streets are open and each congregation has its own hearing area. A change in arrival time can change a conversation partner and everything that follows.</p>
+<p class="note">This is one paired run. It measures full headless execution against abstract execution. It does not measure rendering, predict frame rate, or establish statistical equivalence.</p></section>
+</main>
+<script>
+const runs=/*REPORTS*/;
+const el=id=>document.getElementById(id), esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const base=runs[0], lay=base.initial.map((p,i)=>i).filter(i=>!base.initial[i].clergy),faith=[...base.temples,'Undecided'];
+const end=r=>r.days.at(-1), count=(p,k)=>lay.filter(i=>(p[i].preference??2)===k).length;
+const ev=r=>r.days.flatMap(d=>d.events), reports=r=>r.days.flatMap(d=>d.news).filter(e=>e.path.length);
+const series=(r,f)=>[f(r.initial),...r.days.map(d=>f(d.people))];
+const different=lay.filter(i=>end(runs[0]).people[i].preference!==end(runs[1]).people[i].preference);
+const fmt=x=>x.toLocaleString('en-US'),sec=x=>x.toFixed(x<1?4:2);
+el('range').textContent=base.days.length+' days · '+base.initial.length+' residents';
+el('intro').textContent='Both runs begin with '+faith.map((f,k)=>count(base.initial,k)+' '+f).join(', ')+'. The same graphs handle work, memory, conversation and persuasion.';
+el('headline').innerHTML=[[fmt(Math.round(base.simulation_seconds/runs[1].simulation_seconds))+'×','Simulation speedup'],[(lay.length-different.length)+' / '+lay.length,'Same final preference'],[runs[1].performance.peak_mib.toFixed(1)+' MiB','Unloaded peak memory']].map(([v,t])=>'<div><span class="num">'+v+'</span><small>'+t+'</small></div>').join('');
+function chart(lines,max){
+ const x=n=>32+n*393/base.days.length,y=n=>180-n*164/max;
+ let body='';
+ for(const n of [0,max/2,max])body+='<path stroke="#d2d2c6" d="M32 '+y(n)+'H425"/><text x="24" y="'+(y(n)+4)+'" text-anchor="end">'+n+'</text>';
+ for(let n=0;n<=base.days.length;n++)if(n%Math.ceil(base.days.length/8)===0||n===base.days.length)body+='<text x="'+x(n)+'" y="202" text-anchor="middle">'+(n||'Start')+'</text>';
+ lines.forEach((values,k)=>{
+  let color=k?'#a34522':'#005d64';
+  body+='<polyline fill="none" stroke="'+color+'" stroke-width="2.5" stroke-dasharray="'+(k?'6 4':'none')+'" points="'+values.map((v,i)=>x(i)+','+y(v)).join(' ')+'"/>';
+  values.forEach((v,i)=>body+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(k?3:4.5)+'" fill="'+color+'"><title>'+runs[k].mode+' · day '+i+' · '+v+'</title></circle>');
+ });
+ return '<svg viewBox="0 0 450 212">'+body+'</svg>';
+}
+el('plots').innerHTML=base.temples.map((f,k)=>{
+ const lines=runs.map(r=>series(r,p=>count(p,k)));
+ return '<div><h3>'+esc(f)+' · residents</h3>'+chart(lines,Math.max(2,2*Math.ceil(Math.max(...lines.flat())/2)))+'<div class="note">Final counts &nbsp; '+lines.map((a,i)=>'<b class="'+runs[i].mode+'">'+a.at(-1)+' '+runs[i].mode+'</b>').join(' &nbsp; / &nbsp; ')+'</div></div>';
+}).join('');
+el('diff').textContent=different.length?'Different final preferences for '+different.map(i=>base.initial[i].name).join(', ')+'.':'All final preferences match.';
+function table(rows){return '<table><tr><th>Measure</th><th>Loaded</th><th>Unloaded</th></tr>'+rows.map(([key,f])=>'<tr><td>'+esc(key)+'</td>'+runs.map(r=>'<td>'+esc(f(r))+'</td>').join('')+'</tr>').join('')+'</table>';}
+el('daytable').innerHTML='<p class="note">Each row lists '+faith.map(esc).join(' / ')+', then sermon credits and completed faith discussions.</p>'+table(base.days.map((d,i)=>['Day '+d.day,r=>{
+ const a=r.days[i],n=a.events.filter(e=>e.topic==='sermon').length;
+ return faith.map((_,k)=>count(a.people,k)).join(' / ')+' · '+n+' · '+(a.events.length-n);
+}]));
+el('social').innerHTML=table([
+ ['Sermon credits',r=>ev(r).filter(e=>e.topic==='sermon').length],
+ ['Faith discussions',r=>ev(r).filter(e=>e.topic!=='sermon').length],
+ ['Persuasive discussions',r=>ev(r).filter(e=>e.topic!=='sermon'&&e.before.some((v,i)=>v!==e.after[i])).length],
+ ['Relationships',r=>end(r).totals.bonds],
+ ['Sales',r=>end(r).totals.exchanges],
+ ['Retellings and check-ins',r=>reports(r).length],
+ ['Facts reaching 2+ hops',r=>new Set(reports(r).filter(e=>e.path.length>=2&&e.learned.length).map(e=>e.id)).size],
+ ['Memory slots on final day',r=>fmt(r.retention.at(-1).slots)],
+ ['Changed preference since start',r=>lay.filter(i=>r.initial[i].preference!==end(r).people[i].preference).length]
+]);
+el('timings').innerHTML=table([['Setup',r=>sec(r.setup_seconds)],['Simulation',r=>sec(r.simulation_seconds)],['Process elapsed',r=>sec(r.performance.wall_seconds)],['Process CPU',r=>sec(r.performance.cpu_seconds)],['Peak memory (MiB)',r=>r.performance.peak_mib.toFixed(1)],['Social updates',r=>fmt(r.social_updates)],['Physical ticks',r=>r.tick_hz?fmt(r.ticks):'0']]);
+const person=el('person');
+person.innerHTML=lay.slice().sort((i,j)=>base.initial[i].name.localeCompare(base.initial[j].name)).map(i=>'<option value="'+i+'">'+esc(base.initial[i].name)+(different.includes(i)?' *':'')+'</option>').join('');
+function draw(){
+ const i=Number(person.value);
+ el('individual').innerHTML=base.temples.map((t,k)=>'<div><h3>'+esc(t)+' · devotion</h3>'+chart(runs.map(r=>series(r,p=>p[i].devotion[k])),100)+'</div>').join('')+runs.map(r=>{
+ const p=end(r).people[i],sources=new Set(ev(r).filter(e=>e.listener===i&&e.topic!=='sermon'&&e.before.some((v,k)=>v!==e.after[k])).map(e=>r.initial[e.source].name));
+ return '<div class="border"><b class="'+r.mode+'">'+r.mode.toUpperCase()+'</b> · '+esc(faith[p.preference??2])+' · '+p.devotion.join(' / ')+'<p>Heard by day · '+r.days.map(d=>esc(faith[d.heard[i]]??'Skipped')).join(' / ')+'</p><p>Persuaded by · '+(Array.from(sources).map(esc).join(', ')||'Nobody')+'</p></div>';
+ }).join('');
+}
+person.value=String(different[0]??lay[0]);person.onchange=draw;draw();
+</script></html>

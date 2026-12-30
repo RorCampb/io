@@ -1,6 +1,7 @@
 //! One independently bound melee graph per NPC. The graph proposes actions.
 //! Only the combat executor may start an animation or open a strike window.
-use io_decision::{arbitrate, Builder, Cadence::*, Control, Instance, NodeId, Proposal};
+use io_decision::{arbitrate, Control, Proposal};
+use io_nodes::{operations::Logic, Builder, Cadence::*, Instance, NodeId};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -18,7 +19,7 @@ enum Check {
     WillGuard,
     CanBlock,
     CanStrike,
-    All,
+    Gate(Logic),
 }
 
 #[derive(Clone, Debug)]
@@ -49,8 +50,8 @@ impl Melee {
         let direct = g.add(Direct, EveryTick, []);
         let willing = g.add(WillGuard, EveryTick, []);
         let ready = g.add(CanBlock, EveryTick, []);
-        let noticed = g.add(All, OnChange, [incoming, direct]);
-        let block = g.add(All, OnChange, [noticed, due, willing, ready]);
+        let noticed = g.add(Gate(Logic::All), OnChange, [incoming, direct]);
+        let block = g.add(Gate(Logic::All), OnChange, [noticed, due, willing, ready]);
         let punch = g.add(CanStrike, EveryTick, []);
         Ok(Self {
             graph: g.finish(8)?.bind(),
@@ -78,7 +79,7 @@ impl Melee {
                 }),
                 CanBlock => facts.can_block,
                 CanStrike => facts.can_strike,
-                All => inputs.iter().all(|v| *v),
+                Gate(gate) => gate.evaluate(&inputs),
             });
         let offer = |node, priority, action| {
             (self.graph.value(node) == Some(&true)).then_some(Proposal {

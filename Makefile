@@ -19,9 +19,9 @@ all: $(APP) $(EDITOR)
 $(RUST_LIB): $(RUST_MANIFESTS) $(RUST_SOURCES)
 	cargo build -p io --lib $(if $(filter release,$(PROFILE)),--release)
 
-$(APP): $(RUST_LIB) csrc/main.c csrc/frame_pacing.h csrc/benchmark.c csrc/benchmark.h csrc/input.c csrc/input.h $(RENDER_SOURCES) $(RENDER_HEADERS) csrc/Info.plist include/io.h Makefile
+$(APP): $(RUST_LIB) csrc/main.c csrc/gameplay_input.m csrc/frame_pacing.h csrc/benchmark.c csrc/benchmark.h csrc/input.c csrc/input.h $(RENDER_SOURCES) $(RENDER_HEADERS) csrc/Info.plist include/io.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) csrc/main.c csrc/benchmark.c csrc/input.c $(RENDER_SOURCES) $(RUST_LIB) -o $(APP) $(LDFLAGS)
+	$(CC) $(CFLAGS) csrc/main.c csrc/gameplay_input.m csrc/benchmark.c csrc/input.c $(RENDER_SOURCES) $(RUST_LIB) -o $(APP) $(LDFLAGS) -framework AppKit
 
 $(EDITOR): $(RUST_LIB) src/bin/io-editor.rs Makefile
 	mkdir -p $(BUILD_DIR)

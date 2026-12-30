@@ -13,6 +13,14 @@ fn vec(v: [f32; 3]) -> Vec3 {
     Vec3::new(v[0], v[1], v[2])
 }
 pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, String> {
+    game_with_village(library, world, None)
+}
+
+pub(crate) fn game_with_village(
+    library: &ModelLibrary,
+    world: &World,
+    region: Option<&io_playground::life::UnloadedVillage>,
+) -> Result<crate::game::Game, String> {
     if let Some(def) = &library.config.traversal {
         let bind = |name: &str, settings: &io_locomotion::Locomotion| -> Result<_, String> {
             let index = library
@@ -54,7 +62,7 @@ pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, 
         let (player, clips, _) = bind(&def.player, &definitions.default)?;
         let player = io_locomotion::Motor::from_shared(definitions.default, player, clips, world)?;
         let mut agents = Vec::new();
-        let mut speech = std::collections::BTreeMap::new();
+        let mut resident_clips = std::collections::BTreeMap::new();
         if let Some(navigation) = &def.navigation {
             for (npc, settings) in navigation.agents.iter().zip(definitions.agents) {
                 let (actor, clips, model) = bind(&npc.item, &settings)?;
@@ -63,7 +71,21 @@ pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, 
                 ).and_then(|life| life.schedule.as_ref()) {
                     let talk = model.clips().iter().position(|clip| clip.name() == schedule.talk_clip)
                         .ok_or_else(|| format!("missing speech clip for {}", npc.item))?;
-                    speech.insert(actor, (clips[&io_locomotion::Motion::Idle].0, talk));
+                    let seats = &schedule.seated_clips;
+                    let seated = if seats.is_empty() {
+                        None
+                    } else {
+                        let name = &seats[agents.len() % seats.len()];
+                        Some(model.clips().iter().position(|clip| clip.name() == name)
+                            .ok_or_else(|| format!("missing seated clip {name} for {}", npc.item))?)
+                    };
+                    let sleep = schedule.overnight.as_ref().map(|night| {
+                        model.clips().iter().position(|clip| clip.name() == night.sleep_clip)
+                            .ok_or_else(|| format!("missing sleep clip for {}", npc.item))
+                    }).transpose()?;
+                    resident_clips.insert(actor, io_playground::life::ResidentClips {
+                        idle: clips[&io_locomotion::Motion::Idle].0, talk, seated, sleep,
+                    });
                 }
                 agents.push(io_playground::NpcBinding {
                     steering: npc.steering,
@@ -117,7 +139,10 @@ pub fn game(library: &ModelLibrary, world: &World) -> Result<crate::game::Game, 
         let mut plugin =
             io_playground::Traversal::with_player_motor(def.clone(), player, agents, world)?
                 .with_observations(observations, world)?;
-        if !speech.is_empty() { plugin = plugin.with_village_speech(&speech)?; }
+        if !resident_clips.is_empty() { plugin = plugin.with_village_clips(&resident_clips)?; }
+        if let Some(region) = region {
+            plugin = plugin.with_resumed_village(region, world)?;
+        }
         let barriers = def
             .barriers()
             .map(|barrier| {
@@ -205,12 +230,14 @@ pub fn world_with_reactions(
         .transpose()?;
     Ok((world, reactions))
 }
+pub(crate) fn scene_item_id(index:usize)->u64 { index as u64 + 1 }
+
 fn base_world(library: &ModelLibrary) -> Result<World, String> {
     let config = &library.config;
     let origin = vec(config.origin);
     let mut names = HashMap::new();
     for (index, spec) in config.items.iter().enumerate() {
-        if names.insert(spec.name.as_str(), index as u64 + 1).is_some() {
+        if names.insert(spec.name.as_str(), scene_item_id(index)).is_some() {
             return Err(format!("duplicate item: {}", spec.name));
         }
     }
@@ -262,7 +289,7 @@ fn base_world(library: &ModelLibrary) -> Result<World, String> {
                 .map(|b| b.resolve())
                 .transpose()?,
             collider: spec.collider.as_ref().map(|c| c.resolve()).transpose()?,
-            id: items.len() as u64 + 1,
+            id: scene_item_id(items.len()),
             transform: Transform::new(
                 origin + vec(spec.position),
                 vec(spec.scale),

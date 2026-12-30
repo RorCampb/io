@@ -4,6 +4,9 @@
 #include <SDL2/SDL.h>
 #include "io.h"
 
+// Call on the main thread after SDL creates the gameplay window.
+void input_prepare_gameplay(void);
+
 typedef enum InputResult {
     INPUT_NONE,
     INPUT_ACTION,

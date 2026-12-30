@@ -237,7 +237,7 @@ int main(int argc, char **argv) {
     if(!gameplay && (eco || max_fps)){
         fprintf(stderr,"--eco and --max-fps are gameplay options only\n");return 1;
     }
-    if(eco && !max_fps)max_fps=60;
+    if(gameplay && !max_fps)max_fps=144;
     int smoke_frame = 0;
     float *first_pose=NULL;size_t first_joint_count=0;
     SDL_SetHint(SDL_HINT_TRACKPAD_IS_TOUCH_ONLY,"1");
@@ -268,6 +268,8 @@ int main(int argc, char **argv) {
         SDL_Quit();
         return 1;
     }
+
+    if (gameplay) input_prepare_gameplay();
 
     // Rendering and simulation have independent clocks. Tools and benchmarks
     // retain their own presentation policy.
@@ -318,7 +320,6 @@ int main(int argc, char **argv) {
        !io_app_dispatch(app,(IoAction){.kind=IO_ACTION_ORBIT,.x=benchmark.view_yaw_degrees*0.01745329252f,.y=benchmark.view_pitch_degrees*0.01745329252f})){
         fprintf(stderr,"Cannot set initial view orbit\n");io_app_free(app);renderer_destroy(&renderer);SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();return 1;
     }
-    hud_set_tick_hz(&renderer.hud,io_app_tick_hz(app));
     if(benchmark.output){
         benchmark.hud=show_hud;
         int result=benchmark_run(window,&renderer,app,&benchmark);
@@ -366,6 +367,7 @@ int main(int argc, char **argv) {
         if(workbench)workbench_ui_refresh(&workbench_ui,app,input_width,input_height);
         if(attention_enabled)attention_ui_refresh(&attention,app,input_width,input_height);
         SDL_Event event;
+        uint64_t event_start = SDL_GetPerformanceCounter();
         while (SDL_PollEvent(&event)) {
             if(gameplay && event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_v &&
                !(event.key.keysym.mod & (KMOD_GUI|KMOD_CTRL|KMOD_ALT))){
@@ -416,6 +418,10 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "Application action rejected: %u\n", action.kind);
             }
         }
+
+        double event_ms = 1000. * (SDL_GetPerformanceCounter() - event_start) / SDL_GetPerformanceFrequency();
+        if (gameplay && event_ms > 100.)
+            fprintf(stderr, "Slow input frame: SDL event loop took %.1f ms\n", event_ms);
 
         if(attention_enabled)attention_ui_submit(&attention,app);
 
@@ -515,17 +521,14 @@ int main(int argc, char **argv) {
             fprintf(stderr,"Captured at %.3f seconds to build/capture.ppm\n",capture_at);
             running=false;
         }
-        if(!last_title || SDL_GetTicks64()-last_title>1000 || smoke){
+        if(gameplay && !last_title){
+            SDL_SetWindowTitle(window,"io");
+            last_title=SDL_GetTicks64();
+        }else if(!gameplay && (!last_title || SDL_GetTicks64()-last_title>1000 || smoke)){
             char title[256];
-            char mode[72]="";
-            if(gameplay){
-                const char *sync=pacing.synced ? "VSync | " : pacing.fallback ? "VSync unavailable | " : "";
-                if(limit)snprintf(mode,sizeof(mode),"%s%u FPS cap | %s",eco ? "Eco | " : "",limit,sync);
-                else snprintf(mode,sizeof(mode),"%s",pacing.synced ? sync : "Uncapped | ");
-            }
-            snprintf(title,sizeof(title),"io | %sCamera %" PRIu64 " | %zu/%" PRIu64 " visible | %" PRIu64
+            snprintf(title,sizeof(title),"io | Camera %" PRIu64 " | %zu/%" PRIu64 " visible | %" PRIu64
                 " candidates | %" PRIu64 " active | target %.0f,%.0f | distance %.0f",
-                mode,camera,frame.instance_count,frame.world_items,frame.candidates,frame.active_simulations,
+                camera,frame.instance_count,frame.world_items,frame.candidates,frame.active_simulations,
                 frame.target.x,frame.target.y,frame.render_distance);
             IoWorkerStats stats;
             if(io_app_worker_stats(app,&stats)){

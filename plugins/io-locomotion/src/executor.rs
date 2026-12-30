@@ -64,6 +64,8 @@ pub struct SurfaceExecutor {
     trajectory: TrajectoryStage,
     previous: Option<MotorFeedback>,
     stalled: f32,
+    passing: Passing,
+    checked_continuation: bool,
     priority: io_traversal::NavigationPriority,
     local_action: bool,
 }
@@ -81,6 +83,8 @@ impl From<ActorBinding> for io_traversal::ActorBinding<SurfaceExecutor> {
                 trajectory: Default::default(),
                 previous: None,
                 stalled: 0.,
+                passing: Passing::default(),
+                checked_continuation: false,
                 priority: Default::default(),
                 local_action: false,
             },
@@ -240,6 +244,8 @@ impl TraversalExecutor for SurfaceExecutor {
         self.motor.cancel();
         self.trajectory.clear();
         self.stalled = 0.;
+        self.passing = Passing::default();
+        self.checked_continuation = false;
     }
     fn navigation_priority(&mut self, priority: io_traversal::NavigationPriority) {
         if priority > self.priority {
@@ -278,7 +284,17 @@ impl TraversalExecutor for SurfaceExecutor {
                 self.motor.settings().walk_speed
             };
             let velocity = self.previous.map_or(Vec3::default(), |f| f.actual_velocity);
-            let local = match self.settings.trajectory.filter(|_| !self.local_action) {
+            let can_pass =
+                !self.local_action && self.priority != io_traversal::NavigationPriority::Urgent;
+            if !can_pass {
+                self.passing = Passing::default();
+            }
+            let via = self.passing.target(start, dt, &mut progress);
+            let local = match self
+                .settings
+                .trajectory
+                .filter(|_| !self.local_action && via.is_none())
+            {
                 Some(mut settings) => {
                     if self.priority != io_traversal::NavigationPriority::Routine {
                         settings.refresh_seconds = settings.refresh_seconds.min(0.05);
@@ -299,13 +315,33 @@ impl TraversalExecutor for SurfaceExecutor {
                 }
                 None => None,
             };
-            let target = local.map_or(next.position, |l| l.position);
+            let mut target = via.unwrap_or_else(|| local.map_or(next.position, |l| l.position));
             let curved_target = !self.trajectory.points().is_empty();
             let limit = local
                 .map_or(speed, |l| l.speed)
                 .max((velocity.x.hypot(velocity.y) - self.settings.braking * dt).max(0.1))
                 .min(speed);
             complete_corner = local.is_some_and(|l| l.complete_corner);
+            // A street can be straight in plan but change grade at every grid point.
+            // Before arrival braking kicks in, check the next connector once. The
+            // motor still verifies each live step; sharp turns and stops stay exact.
+            if can_pass
+                && via.is_none()
+                && local.is_none()
+                && self.steering.is_none()
+                && !self.checked_continuation
+                && (next.position - start).dot(next.position - start)
+                    <= (speed * self.settings.arrival_response + 0.2)
+                        .min(1.)
+                        .powi(2)
+            {
+                self.checked_continuation = true;
+                if let Some(to) = continuation(handoff.view(), agent, start, next) {
+                    navigation.record_steering_query();
+                    target = to;
+                    complete_corner = true;
+                }
+            }
             if local.is_some_and(|l| l.reconsider) {
                 progress = Progress::Reconsider;
             }
@@ -411,6 +447,35 @@ impl TraversalExecutor for SurfaceExecutor {
                     }
                 }
             }
+            if can_pass && yielding {
+                if self.passing.blocked(actor, dt) {
+                    self.passing = Passing::default();
+                    // Someone standing on our destination cannot be bypassed.
+                    // Wait nearby and resume this route when the spot opens.
+                    let waiting_at_goal = agent
+                        .remaining_route()
+                        .and_then(|r| r.last())
+                        .is_some_and(|goal| {
+                            let delta = goal.position - start;
+                            delta.x.hypot(delta.y) <= 3. * agent.profile().radius
+                                && !io_world::character_fits(
+                                    handoff.view(),
+                                    actor,
+                                    goal.position,
+                                    agent.profile().shape(goal.action),
+                                )
+                        });
+                    if !waiting_at_goal {
+                        self.passing.via =
+                            passing_point(navigation, handoff.view(), agent, start, next);
+                        if self.passing.via.is_none() {
+                            progress = Progress::Blocked;
+                        }
+                    }
+                }
+            } else {
+                self.passing.wait = 0.;
+            }
             let direction = requested_velocity.scaled(1. / speed);
             self.motor.command(Command::Move {
                 x: direction.x,
@@ -467,4 +532,93 @@ impl TraversalExecutor for SurfaceExecutor {
             progress,
         })
     }
+}
+
+/// A transient body may itself be waiting for this walker. Keep the objective
+/// and ticket while steering briefly to one side, then refresh the route.
+#[derive(Clone, Debug, Default)]
+struct Passing {
+    wait: f32,
+    via: Option<Vec3>,
+    elapsed: f32,
+}
+impl Passing {
+    fn blocked(&mut self, actor: u64, dt: f32) -> bool {
+        self.wait += dt;
+        self.wait >= 0.6 + (actor % 7) as f32 * 0.08
+    }
+    fn target(&mut self, start: Vec3, dt: f32, progress: &mut Progress) -> Option<Vec3> {
+        let point = self.via?;
+        self.elapsed += dt;
+        let delta = point - start;
+        if self.elapsed < 3. && delta.x.hypot(delta.y) > 0.12 {
+            return Some(point);
+        }
+        *self = Self::default();
+        *progress = Progress::Reconsider;
+        None
+    }
+}
+
+fn passing_point(
+    nav: &mut Navigation,
+    world: &dyn WorldView,
+    agent: &Agent,
+    start: Vec3,
+    next: Waypoint,
+) -> Option<Vec3> {
+    let forward = next.position - start;
+    let length = forward.x.hypot(forward.y);
+    if length < 1e-5 {
+        return None;
+    }
+    let scale = (agent.profile().radius * 4.).clamp(0.8, 2.) / length;
+    let right = Vec3::new(forward.y, -forward.x, 0.).scaled(scale);
+    let back = Vec3::new(-forward.x, -forward.y, 0.).scaled(scale);
+    let left = right.scaled(-1.);
+    // Facing walkers prefer their own right, hence opposite sides of the path.
+    [
+        right,
+        left,
+        // In a tightly packed group, a full stride may be blocked on both
+        // sides. Slide along an open axis before backing down the same path.
+        Vec3::new(0., -back.y, 0.),
+        Vec3::new(-back.x, 0., 0.),
+        right.scaled(0.5),
+        left.scaled(0.5),
+        (back + right).scaled(0.7),
+        (back + left).scaled(0.7),
+        back,
+    ]
+    .into_iter()
+    .filter(|delta| delta.dot(*delta) > 0.09)
+    .map(|delta| start + delta)
+    .find(|&p| nav.steering_segment_clear(world, agent, start, p, next.action))
+}
+
+fn continuation(world: &dyn WorldView, agent: &Agent, start: Vec3, next: Waypoint) -> Option<Vec3> {
+    let route = agent.remaining_route()?;
+    let following = route.get(1)?;
+    if route[0] != next || following.action != next.action {
+        return None;
+    }
+    let a = next.position - start;
+    let b = following.position - next.position;
+    let len = a.x.hypot(a.y) * b.x.hypot(b.y);
+    if len < 1e-6 || a.x * b.x + a.y * b.y < 0.65 * len {
+        return None;
+    }
+    let end = following.position;
+    let delta = end - start;
+    if delta.dot(delta) > 36. {
+        return None;
+    }
+    crate::surface::live_supported_segment(
+        world,
+        agent.actor()?,
+        agent.profile().shape(next.action),
+        start,
+        end,
+    )
+    .then_some(end)
 }

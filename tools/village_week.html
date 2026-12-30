@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Village Life · A week of belief</title>
+<style>
+:root{--ink:#192f32;--quiet:#516462;--page:#f6f3e9;--rule:#d1cec0;--ember:#a33f1e;--tide:#006769;--gray:#bbb6a8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:32px 4vw 65px}
+header,.row,.legend,.summary,.stats,.metrics{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-block:2px solid var(--ink);padding:11px 0;margin-bottom:30px}
+.kicker,th,small,header{font:bold 11px/1.45 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.095em}
+h1,h2,h3,p{margin:0}
+h1,h2,.big{font:normal 36px/1.13 Georgia,serif;letter-spacing:-.035em}
+h1{font-size:clamp(40px,6vw,70px);margin:8px 0 12px}
+h2{font-size:29px}h3{font-size:15px}
+p{color:var(--quiet)}button,select{font:inherit;color:inherit;cursor:pointer}
+select{background:#fffdf7;border:1px solid #a5a897;padding:8px 10px;border-radius:5px;max-width:100%}
+.stats{justify-content:flex-start;gap:clamp(18px,5vw,62px);margin:25px 0}
+.big{display:block;font-size:37px}
+small,.kicker,th{color:var(--quiet)}
+section{border-top:1px solid var(--ink);padding:24px 0;margin-top:8px}
+.legend{justify-content:flex-start;font-size:13px;gap:20px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+table{width:100%;border-collapse:collapse;margin-top:16px;text-align:right}
+th,td{padding:8px;border-bottom:1px solid var(--rule)}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+td:nth-child(2){width:47%}
+.stack{display:flex;height:26px;overflow:hidden;border-radius:3px}
+.stack span{display:grid;place-items:center;font-size:13px;font-weight:650;color:white}
+.stack .f2{color:var(--ink)}.f0{background:var(--ember)}.f1{background:var(--tide)}.f2{background:var(--gray)}
+.wrap{overflow-x:auto}
+.muted{font-size:13px;color:var(--quiet);margin-top:12px}
+#choices{display:flex;flex-wrap:wrap;gap:5px;margin:15px 0}
+#choices button{background:transparent;border:1px solid #c1c0b4;padding:4px 10px;border-radius:15px;font-size:13px}
+#choices button:hover,#choices button[aria-pressed=true]{color:white;background:var(--ink)}
+.split{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);gap:34px;margin-top:22px}
+#story{min-width:0;flex:1}#dailySpread td{width:auto}#trail{max-height:420px;overflow:auto;border-top:1px solid var(--rule)}#origin h2{margin-top:8px}#history{max-height:490px;overflow-y:auto;border-top:1px solid var(--rule);margin-top:14px}
+article{padding:14px 6px 16px 0;border-bottom:1px solid var(--rule)}
+article p{color:var(--ink);font-size:14px;margin:4px 0}
+article .result{font:600 12px/1.4 ui-monospace,monospace;color:var(--quiet);margin-top:8px}
+svg{display:block;width:100%}
+svg text{fill:var(--quiet);font:12px system-ui}
+.note{margin:16px 0 10px;font-size:14px;line-height:1.6}
+#chart{margin:12px 0}
+summary{cursor:pointer;font-weight:600}
+details{color:var(--quiet);font-size:14px;margin-top:12px;border-top:1px solid var(--rule);padding-top:15px}
+@media(max-width:760px){main{padding-top:18px}.split{grid-template-columns:1fr}.wrap table{min-width:590px}header{font-size:10px}.big{font-size:30px}.stats{gap:16px}.stats>div{width:45%}}
+</style>
+<main>
+<header><span>io &nbsp; / &nbsp; Village Life</span><span id="run"></span></header>
+<div class="kicker">The hillside market</div>
+<h1>Faith in the village</h1>
+<p id="intro"></p>
+<div class="stats" id="stats"></div>
+<section id="spread" hidden>
+<div class="row"><h2>How word travels</h2><small>All residents · including clergy</small></div>
+<div class="stats" id="reach"></div>
+<p class="note" id="retention"></p>
+<div class="row">
+<select id="scope" aria-label="Filter stories"><option value="passed">Retold stories</option><option value="long">Multiple hops</option><option value="attendance">Attendance</option><option value="speech">Spoken lines</option><option value="all">All observations</option></select>
+<select id="story" aria-label="Choose an observation"></select>
+</div>
+<div class="split">
+<div><div id="origin"></div><div id="route"></div></div>
+<div id="trail" tabindex="0"></div>
+</div>
+<p class="muted">A hop is one retelling. A nearby witness or someone who heard the original line starts at zero hops. Each new listener counts once per story. Firsthand counts include the original actor. Block labels come from each resident’s first listed gathering place.</p>
+<details><summary>Daily spread and memory use</summary>
+<div class="wrap"><table><thead><tr><th>Day</th><th>New facts</th><th>Retellings</th><th>New learners¹</th><th>Slots in use²</th><th>Distinct facts²</th></tr></thead><tbody id="dailySpread"></tbody></table></div>
+<p class="muted">¹ First time each person learned each fact through a retelling. ² Reconstructed at day’s end, before the next morning clears old memories. A shared fact can occupy a slot in several people’s memories.</p></details>
+</section>
+<section>
+<div class="row"><h2>Where the town stands</h2><div class="legend" id="key"></div></div>
+<div class="wrap"><table>
+<thead><tr><th>Day</th><th style="text-align:left">Residents by preference</th><th id="a"></th><th id="b"></th><th>Faith talks</th><th>Changed<br>scores</th></tr></thead>
+<tbody id="rows"></tbody>
+</table></div>
+<p class="muted">Attendance counts anyone who heard part of a sermon. Changed scores counts conversations that affected the listener. The two priestesses are excluded from population totals.</p>
+</section>
+<section>
+<div class="row"><h2>Follow a resident</h2><select aria-label="Choose any resident" id="who"></select></div>
+<p class="note">Choose a resident below whose preference changed, or pick anyone from the full list.</p>
+<div id="choices"></div>
+<div class="split">
+<div><div id="identity"></div><div id="chart"></div><div id="attendance"></div><p class="note" id="influence"></p></div>
+<div><div class="row"><h3>What happened</h3><select id="filter" aria-label="Filter events"><option value="all">All events</option><option value="in">Received influence</option><option value="out">Influenced others</option><option value="chat">Conversations</option><option value="sermon">Sermons</option></select></div>
+<div id="history" tabindex="0"></div>
+</div></div>
+</section>
+<details><summary>How to read this run</summary>
+<p class="note">Each score ranges from 0 to 100. A resident favors a faith when it reaches 35 and leads the other by at least five points. Otherwise they count as undecided. The lines show scores at the beginning and after each day. Each entry gives the listener's scores in the order shown above.</p>
+<p class="note">Both modes share the village clock, work and social decisions. Loaded mode uses inline navigation. Unloaded mode estimates travel without a physical scene. A reply can change one person's scores. Hearing at least half a sermon gives a single daily gain. An invitation alone has no effect. This log includes completed faith discussions and sermon credits. Everyday talk and purchases are omitted.</p></details>
+</main>
+<script>
+const data=/*REPORT*/;
+const el=id=>document.getElementById(id);
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const names=data.initial.map(p=>p.name), faith=[...data.temples,'Undecided'];
+const days=[{day:0,people:data.initial,events:[]},...data.days], end=days.at(-1);
+const events=data.days.flatMap(d=>d.events.map(e=>({...e,day:d.day})));
+const lay=names.map((_,i)=>i).filter(i=>!data.initial[i].clergy);
+const pref=p=>faith[p.preference??2];
+const changed=e=>e.before.some((v,i)=>v!==e.after[i]);
+const talk=e=>e.topic!=='sermon';
+const changes=lay.filter(i=>days.some(d=>pref(d.people[i])!==pref(data.initial[i])));
+const altered=lay.filter(i=>pref(end.people[i])!==pref(data.initial[i]));
+const switches=altered.filter(i=>data.initial[i].preference!=null&&end.people[i].preference!=null);
+const label=n=>n?'Day '+n:'Start';
+const counts=d=>[0,1,null].map(k=>lay.filter(i=>d.people[i].preference===k).length);
+const colors=['#a33f1e','#006769'];
+el('run').textContent=end.day+' days  /  '+(data.mode||'loaded')+'  /  '+data.ticks.toLocaleString('en-US')+(data.tick_hz?' ticks  /  '+data.tick_hz+' Hz':' scheduled wakes');
+el('intro').textContent=lay.length+' residents choose how to spend their evenings. '+altered.length+' finished with a different preference, including '+switches.length+' who moved from one faith to the other.';
+el('stats').innerHTML=[[events.filter(talk).length,'Faith discussions'],[events.filter(e=>talk(e)&&changed(e)).length,'Persuasive exchanges'],[events.filter(e=>!talk(e)).length,'Sermon credits'],[counts(end)[2],'Undecided at end']].map(([v,t])=>'<div><span class="big">'+v+'</span><small>'+t+'</small></div>').join('');
+el('key').innerHTML=faith.map((f,k)=>'<span><i class="f'+k+'"></i>'+escapeText(f)+'</span>').join('');
+el('a').textContent=faith[0]+' attendance';el('b').textContent=faith[1]+' attendance';
+el('rows').innerHTML=days.map(d=>{
+ const bar=counts(d).map((n,k)=>'<span class="f'+k+'" title="'+escapeText(faith[k])+' '+n+'" style="width:'+100*n/lay.length+'%">'+(n||'')+'</span>').join('');
+ const values=d.day?[0,1].map(k=>d.heard.filter(i=>i===k).length).concat([d.events.filter(talk).length,d.events.filter(e=>talk(e)&&changed(e)).length]):['–','–','–','–'];
+ return '<tr><td>'+label(d.day)+'</td><td><div class="stack">'+bar+'</div></td>'+values.map(n=>'<td>'+n+'</td>').join('')+'</tr>';
+}).join('');
+const who=el('who'),filter=el('filter');
+who.innerHTML=lay.slice().sort((i,j)=>names[i].localeCompare(names[j])).map(i=>'<option value="'+i+'">'+escapeText(names[i])+'</option>').join('');
+who.value=String(switches[0]??changes[0]??lay[0]);
+function plot(i){
+ const x=j=>35+388*j/end.day,y=n=>190-1.7*n;
+ let s='<svg viewBox="0 0 450 230" role="img" aria-label="Daily devotion scores">';
+ for(let n=0;n<=100;n+=25)s+='<path d="M35 '+y(n)+'H425" stroke="#d1cec0"/><text x="28" y="'+(y(n)+4)+'" text-anchor="end">'+n+'</text>';
+ for(const d of days)if(d.day%Math.ceil(end.day/9)===0||d===end)s+='<text x="'+x(d.day)+'" y="213" text-anchor="middle">'+(d.day||'Start')+'</text>';
+ for(const k of [0,1]){
+  const pts=days.map(d=>[x(d.day),y(d.people[i].devotion[k])]);
+  s+='<polyline fill="none" stroke-width="2.7" stroke="'+colors[k]+'" points="'+pts.join(' ')+'"/>';
+  pts.forEach(([a,b],j)=>s+='<circle cx="'+a+'" cy="'+b+'" r="3.7" fill="'+colors[k]+'"><title>'+label(j)+' · '+escapeText(faith[k])+' '+days[j].people[i].devotion[k]+'</title></circle>');
+ }
+ return s+'</svg>';
+}
+function draw(){
+ const i=Number(who.value),a=data.initial[i],b=end.people[i];
+ const person=events.filter(e=>e.listener===i||e.source===i);
+ el('choices').innerHTML=changes.map(k=>'<button data-person="'+k+'" aria-pressed="'+(k===i)+'">'+escapeText(names[k])+'</button>').join('');
+ el('identity').innerHTML='<small>'+escapeText(a.job)+' · '+escapeText(pref(a))+' → '+escapeText(pref(b))+'</small><h2>'+escapeText(names[i])+'</h2>';
+ el('chart').innerHTML=plot(i)+'<div class="legend">'+[0,1].map(k=>'<span><i class="f'+k+'"></i>'+escapeText(faith[k])+' &nbsp; '+a.devotion[k]+' → '+b.devotion[k]+'</span>').join('')+'</div>';
+ const visits=data.days.map(d=>d.heard[i]!==null?faith[d.heard[i]]:d.chosen[i]!==null?'Missed':'Skipped');
+ el('attendance').innerHTML='<small>Attendance by day</small><p class="note">'+visits.map(escapeText).join(' · ')+'</p>';
+ const helped=person.filter(e=>e.source===i&&changed(e));
+ el('influence').textContent=names[i]+' changed the views of '+new Set(helped.map(e=>e.listener)).size+' people in '+helped.length+' exchanges.';
+ const show=person.filter(e=>({all:true,in:e.listener===i&&changed(e),out:e.source===i&&changed(e),chat:talk(e),sermon:!talk(e)})[filter.value]);
+ el('history').innerHTML=show.map(e=>{
+  const reversed=['torn','curious','doubt'].includes(e.topic);
+  const p=escapeText(names[e.source]),q=escapeText(names[e.listener]);
+  const time=Math.floor(e.minute/60)+':'+String(e.minute%60).padStart(2,'0');
+  const body=talk(e)?'<p><b>'+(reversed?q:p)+'</b> “'+escapeText(e.line)+'”</p><p><b>'+(reversed?p:q)+'</b> “'+escapeText(e.answer)+'”</p>':'<p>Heard half of '+p+'’s sermon.</p>';
+  return '<article><small>Day '+e.day+' · '+time+' · '+escapeText(faith[e.temple])+' · '+escapeText(e.topic)+'</small>'+body+'<div class="result">'+q+' &nbsp; '+e.before.join(' / ')+' → '+e.after.join(' / ')+'</div></article>';
+ }).join('')||'<p class="note">No matching events for this resident.</p>';
+ el('history').scrollTop=0;
+}
+el('choices').onclick=e=>{if(e.target.dataset.person){who.value=e.target.dataset.person;draw();}};
+who.onchange=filter.onchange=draw;draw();
+const stories=new Map(), daily=[];
+const block=i=>(data.areas?.[i]||'').split('-')[0];
+const stamp=e=>'Day '+e.day+' · '+Math.floor(e.minute/60)+':'+String(e.minute%60).padStart(2,'0');
+const residents=ids=>ids.map(i=>escapeText(names[i])).join(', ');
+for(const d of data.days){
+ const day={roots:0,tellings:0,newcomers:0};
+ daily.push(day);
+ const rows=(d.news||[]).map(e=>({...e,day:d.day}));
+ for(const e of rows){
+  if(e.reply_to!==null)rows[e.reply_to].reply=e;
+  if(['attend','faith','answer'].includes(e.act)){
+   stories.set(e.id,{root:e,seen:new Set(e.learned),told:[],depth:0,gain:0});
+   day.roots++;
+  }else if(e.path.length){
+   const s=stories.get(e.id);
+   e.fresh=e.learned.filter(i=>!s.seen.has(i));
+   e.fresh.forEach(i=>s.seen.add(i));
+   s.told.push(e);
+   if(e.fresh.length)s.depth=Math.max(s.depth,e.path.length);
+   s.gain+=e.fresh.length;
+   day.tellings++;day.newcomers+=e.fresh.length;
+  }
+ }
+}
+const ranked=[...stories.values()].sort((a,b)=>b.depth-a.depth||b.gain-a.gain||b.told.length-a.told.length);
+const scope=el('scope'),story=el('story');
+function showStory(){
+ const s=stories.get(Number(story.value));
+ if(!s){
+  el('origin').textContent='No matching stories.';el('trail').innerHTML=el('route').innerHTML='';return;
+ }
+ const e=s.root;
+ const line=e.act==='attend'?'Listened to half the sermon at '+escapeText(faith[e.temple])+'.':'“'+escapeText(e.line)+'”';
+ el('origin').innerHTML='<small>'+stamp(e)+' · '+escapeText(e.tag)+' · #'+e.id+'</small><h2>'+escapeText(names[e.speaker])+'</h2><p class="note">'+line+'</p><b>Firsthand · '+e.learned.length+'</b><p>'+residents(e.learned)+'</p>';
+ let route='';
+ for(let h=1;h<=s.depth;h++){
+  const learners=s.told.filter(r=>r.path.length===h).flatMap(r=>r.fresh);
+  route+='<article><small>Hop '+h+' · '+learners.length+' new</small><p>'+residents(learners)+'</p></article>';
+ }
+ const blocks=[...new Set([...s.seen].map(block))];
+ el('route').innerHTML=route+'<p class="note">'+s.seen.size+' people in '+blocks.length+' home blocks · '+blocks.map(escapeText).join(', ')+'</p>';
+ el('trail').innerHTML=s.told.map(r=>{
+  const a=r.reply;
+  const reply=a?'<p><b>'+escapeText(names[a.speaker])+'</b> “'+escapeText(a.line)+'”</p>':'<p>Conversation ended before a reply.</p>';
+  return '<article><small>'+stamp(r)+' · '+(r.path.length===1?'Firsthand':'Relayed')+'</small><p><b>'+escapeText(names[r.speaker])+' → '+escapeText(names[r.partner])+'</b> “'+escapeText(r.line)+'”</p>'+reply+'<div class="result">'+(r.fresh.length?r.path.map(i=>escapeText(names[i])).join(' → ')+' → '+residents(r.fresh):'No new listeners')+'</div></article>';
+ }).join('')||'<p class="note">Nobody brought this up again during the run.</p>';
+ el('trail').scrollTop=0;
+}
+function listStories(){
+ const options=ranked.filter(s=>({passed:s.told.length,long:s.depth>=2,attendance:s.root.act==='attend',speech:s.root.act!=='attend',all:true})[scope.value]);
+ story.innerHTML=options.map(({root:r,depth,gain})=>'<option value="'+r.id+'">#'+r.id+' · '+escapeText(names[r.speaker])+' · '+escapeText(r.tag)+' · '+depth+' hops · +'+gain+'</option>').join('');
+ story.value=String(options[0]?.root.id??'');showStory();
+}
+if(ranked.length){
+ el('spread').hidden=false;
+ const passed=ranked.filter(s=>s.told.length);
+ const stats=[[ranked.length,'Original facts'],[passed.length,'Brought up again'],[ranked.filter(s=>s.depth>=2).length,'Reached 2+ hops'],[daily.reduce((n,d)=>n+d.newcomers,0),'New listeners across stories']];
+ el('reach').innerHTML=stats.map(([v,t])=>'<div><span class="big">'+v+'</span><small>'+t+'</small></div>').join('');
+ const records=data.retention;
+ if(records){
+  const last=records.at(-1);
+  el('retention').textContent='At the end of day '+end.day+', '+last.facts+' distinct facts occupied '+last.slots+' of '+names.length*48+' memory slots. The simulation keeps at most four days of memories. This report keeps the full history.';
+ }
+ el('dailySpread').innerHTML=daily.map((d,i)=>'<tr><td>Day '+(i+1)+'</td>'+[d.roots,d.tellings,d.newcomers,records?.[i].slots??'–',records?.[i].facts??'–'].map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('');
+ scope.value=passed.length?'passed':'all';scope.onchange=listStories;story.onchange=showStory;listStories();
+}
+</script>
+</html>

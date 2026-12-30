@@ -659,6 +659,45 @@
       "planar_travel_m": 2.394653177045115e-07,
       "nominal_speed_mps": 4.047301144301603e-08,
       "root_motion": "linear_planar_drift_removed"
+    },
+    {
+      "clip": "village_sit",
+      "source": "Sitting.fbx",
+      "frames": [
+        1,
+        70
+      ],
+      "fps": 60.0,
+      "duration": 1.15,
+      "planar_travel_m": 6.208999657624587e-06,
+      "nominal_speed_mps": 5.399130137064858e-06,
+      "root_motion": "linear_planar_drift_removed"
+    },
+    {
+      "clip": "village_sit_2",
+      "source": "Sitting-2.fbx",
+      "frames": [
+        1,
+        421
+      ],
+      "fps": 60.0,
+      "duration": 7.0,
+      "planar_travel_m": 0.0,
+      "nominal_speed_mps": 0.0,
+      "root_motion": "linear_planar_drift_removed"
+    },
+    {
+      "clip": "village_sleep",
+      "source": "X Bot bind pose",
+      "frames": [
+        0,
+        48
+      ],
+      "fps": 12,
+      "duration": 4.0,
+      "planar_travel_m": 0.0,
+      "nominal_speed_mps": 0.0,
+      "root_motion": "stationary"
     }
   ]
 }

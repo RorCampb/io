@@ -45,7 +45,10 @@
         "walking",
         "walking_in_place",
         "village_walk",
-        "village_talk"
+        "village_talk",
+        "village_sit",
+        "village_sit_2",
+        "village_sleep"
       ],
       "rig": {
         "nodes": {

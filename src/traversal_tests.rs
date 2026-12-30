@@ -1391,6 +1391,49 @@ fn grid_village_lighting_demo_loads_and_composes_with_traversal() {
 }
 
 #[test]
+fn village_life_player_can_enter_every_building() {
+    let library = ModelLibrary::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/village-life.json"),
+    )
+    .unwrap();
+    let world = demo::world(&library).unwrap();
+    let game = demo::game(&library, &world).unwrap();
+    let body = world
+        .item(game.traversal().unwrap().player())
+        .unwrap()
+        .character_body
+        .unwrap();
+    let mut entrances = 0;
+    for door in library.config.items.iter().filter(|i| i.name.ends_with("-door")) {
+        entrances += 1;
+        let [x, y, z] = door.position;
+        let (s, c) = door.yaw_degrees.to_radians().sin_cos();
+        // Sweep the full standing body across the threshold and into the room.
+        for side in [-0.4, 0., 0.4] {
+            let at = |d: f32| Vec3::new(x + c * side - s * d, y + s * side + c * d, z + 0.001);
+            assert!(
+                io_world::character_segment_clear(&world, None, at(-1.5), at(3.5), body),
+                "{} blocked at offset {side}",
+                door.name
+            );
+        }
+    }
+    assert_eq!(entrances, 12);
+    let village = library.config.traversal.as_ref().unwrap().village_life.as_ref().unwrap();
+    for resident in &village.residents {
+        let h = resident.home.as_ref().unwrap();
+        let at = |[x, y, z]: [f32; 3]| Vec3::new(x, y, z + 0.001);
+        for (start, end) in [(h.aisle, h.behind), (h.behind, h.seat), (h.foot, h.bed)] {
+            assert!(
+                io_world::character_segment_clear(&world, None, at(start), at(end), body),
+                "{} cannot reach {end:?} from {start:?}",
+                resident.name
+            );
+        }
+    }
+}
+
+#[test]
 fn village_life_uses_real_walkers_jobs_and_reciprocal_conversations() {
     use std::collections::BTreeSet;
     let mut library = ModelLibrary::load(
@@ -1451,33 +1494,110 @@ fn village_life_uses_real_walkers_jobs_and_reciprocal_conversations() {
     let mut crossed = BTreeSet::new();
     let mut idled = BTreeSet::new();
     let mut blocks = std::collections::BTreeMap::new();
-    for &v in start.values() { *blocks.entry(block(v)).or_insert(0) += 1; }
-    assert_eq!(blocks.len(),5);
-    assert!(blocks.values().all(|&n| n==10));
-    let player=world.item(game.traversal().unwrap().player()).unwrap();
-    let mesh=library.appearance(player.renderable.as_ref().unwrap().appearance_id).unwrap().base_mesh;
-    let talk=library.mesh(mesh).unwrap().clips().iter().position(|clip|clip.name()=="village_talk").unwrap();
+    for &v in start.values() {
+        *blocks.entry(block(v)).or_insert(0) += 1;
+    }
+    assert_eq!(blocks.len(), 5);
+    assert!(blocks.values().all(|&n| n == 10));
+    let player = world.item(game.traversal().unwrap().player()).unwrap();
+    let mesh = library
+        .appearance(player.renderable.as_ref().unwrap().appearance_id)
+        .unwrap()
+        .base_mesh;
+    let talk = library
+        .mesh(mesh)
+        .unwrap()
+        .clips()
+        .iter()
+        .position(|clip| clip.name() == "village_talk")
+        .unwrap();
+    let mut seated = BTreeSet::new();
     let mut gestures = 0;
-    let mut bonds=false;
-    let mut congregation=0;
-    let mut lines=BTreeSet::new();
-    let mut work_peak=0;
-    for tick in 0..(371 * 60) {
-        game.step(&mut world, &[], 1. / 60.).unwrap();
-        if tick % 30 != 29 {
+    let mut bonds = false;
+    let mut congregation = 0;
+    let mut offered = BTreeSet::new();
+    let mut credited = BTreeSet::new();
+    let mut changed_by_chat = false;
+    let mut witnessed = false;
+    let mut relayed = false;
+    let mut answered = false;
+    let mut checked = 0;
+    let mut opted_in = BTreeSet::new();
+    let mut listened = BTreeSet::new();
+    let mut stayed_at_work = BTreeSet::new();
+    let mut lines = BTreeSet::new();
+    let mut work_peak = 0;
+    let schedule = life.schedule.as_ref().unwrap();
+    let night = schedule.overnight.as_ref().unwrap();
+    let hz = library.config.simulation.tick_hz() as usize;
+    assert_eq!(hz, 144);
+    let work_end = (schedule.morning_seconds + schedule.afternoon_seconds) as usize * hz;
+    let day_ticks = work_end + (schedule.gathering_seconds + schedule.sermon_seconds
+        + night.supper_seconds + night.night_seconds) as usize * hz;
+    let mut ate = BTreeSet::new();
+    let mut slept = BTreeSet::new();
+    let mut households = BTreeSet::new();
+    for tick in 0..(day_ticks + hz) {
+        game.step(&mut world, &[], 1. / hz as f32).unwrap();
+        if (tick + 1) % (hz / 2) != 0 {
             continue;
         }
         let t = game.traversal().unwrap();
         let sim = t.village_life().unwrap();
         let residents = sim.residents().collect::<Vec<_>>();
-        assert_eq!(residents.len(), 50);
-        if sim.phase()==io_playground::life::Phase::Afternoon {
-            work_peak=work_peak.max(residents.iter().filter(|r|r.working).count());
+        if sim.day() == 1 {
+            for event in &sim.news()[checked..] {
+                assert!(event.audience.contains(&event.speaker));
+                assert!(event.learned.iter().all(|n| event.audience.contains(n)));
+                assert!(event.line.is_ascii() && event.line.len() <= 47);
+                witnessed |= event.tag == "attendance" && event.learned.len() > 1;
+                if let Some(index) = event.reply_to {
+                    let first = &sim.news()[index];
+                    assert_eq!(first.partner, Some(event.speaker));
+                    answered |= !first.path.is_empty() && first.id == event.id;
+                }
+                if !event.path.is_empty() {
+                    assert_eq!(event.path.last(), Some(&event.speaker));
+                    relayed |= !event.learned.is_empty();
+                }
+            }
+            checked = sim.news().len();
         }
-        if let Some(line)=sim.sermon_line() {
-            lines.insert(line.to_owned());
-            congregation=congregation.max(residents.iter().filter(|r|r.listening).count());
-            assert!(residents.iter().all(|r| r.partner.is_none()));
+        for event in sim.faith_events() {
+            assert!(event.after.iter().all(|&d| d <= 100));
+            if event.topic == "sermon" {
+                assert!(event.minute >= 19 * 60 + 29);
+                credited.insert(event.temple);
+            } else {
+                changed_by_chat |= event.before != event.after;
+            }
+        }
+        assert_eq!(residents.len(), 50);
+        if sim.phase() == io_playground::life::Phase::Afternoon {
+            work_peak = work_peak.max(residents.iter().filter(|r| r.working).count());
+        }
+        for k in 0..sim.temples().len() {
+            if let Some(line) = sim.sermon_line(k) {
+                lines.insert((k, line.to_owned()));
+            }
+        }
+        if sim.phase() == io_playground::life::Phase::Sermon {
+            congregation = congregation.max(residents.iter().filter(|r| r.listening).count());
+            for r in &residents {
+                if r.listening {
+                    assert!(r.attending && !r.walking && r.partner.is_none());
+                    listened.insert(r.actor);
+                    let anim = world.item(r.actor).unwrap().animation.as_ref().unwrap();
+                    if !anim.transitioning() {
+                        let clip = library.mesh(mesh).unwrap().clips()[anim.clip()].name();
+                        if life.schedule.as_ref().unwrap().seated_clips.iter().any(|c| c == clip) {
+                            seated.insert(clip);
+                        }
+                    }
+                } else if r.working && r.job != io_playground::life::Job::Priestess {
+                    stayed_at_work.insert(r.actor);
+                }
+            }
         }
         let diagnostics = t.diagnostics();
         let mut stalls = BTreeSet::new();
@@ -1485,16 +1605,46 @@ fn village_life_uses_real_walkers_jobs_and_reciprocal_conversations() {
         for r in &residents {
             let pos = world.item(r.actor).unwrap().transform.anchor;
             let diag = diagnostics.iter().find(|d| d.actor == r.actor).unwrap();
-            if r.friendship>0 {bonds=true;}
-            let animation=world.item(r.actor).unwrap().animation.as_ref().unwrap();
-            if animation.clip()==talk && !animation.transitioning(){
+            if r.friendship > 0 {
+                bonds = true;
+            }
+            let animation = world.item(r.actor).unwrap().animation.as_ref().unwrap();
+            if animation.clip() == talk && !animation.transitioning() {
                 assert!(r.social && r.speech.is_some());
-                gestures+=1;
+                gestures += 1;
             }
-            if tick==357*60-1 && !r.listening {
-                eprintln!("{} {} ({:.1},{:.1}) {:?} {:?}",r.name,r.activity,pos.x,pos.y,diag.feedback.status,diag.goal);
+            let clip = library.mesh(mesh).unwrap().clips()[animation.clip()].name();
+            if r.walking && [650, 715].contains(&((tick + 1) / hz)) && (tick+1)%hz == 0 {
+                eprintln!("late {} {} {:?} goal {:?} {:?}", r.name, r.activity, pos, diag.goal, diag.feedback.status);
             }
-            if r.vendor && tick<200*60-1 {
+            if sim.phase() == io_playground::life::Phase::Supper {
+                if !animation.transitioning() && schedule.seated_clips.iter().any(|c| c == clip) {
+                    ate.insert(r.name.to_owned());
+                }
+                if let Some(other) = r.partner {
+                    let house = |actor| {
+                        let n = residents.iter().position(|v| v.actor == actor).unwrap();
+                        &life.residents[n].home.as_ref().unwrap().house
+                    };
+                    assert_eq!(house(r.actor), house(other));
+                    assert!(r.social);
+                    households.insert(house(other).clone());
+                }
+            }
+            if sim.phase() == io_playground::life::Phase::Night {
+                assert!(r.partner.is_none());
+                if !animation.transitioning() && clip == night.sleep_clip {
+                    assert_eq!(r.activity, "Sleeping");
+                    slept.insert(r.name.to_owned());
+                }
+            }
+            if r.attending {
+                assert!(sim.phase().service() && !r.in_combat && !r.working);
+                assert_ne!(r.job, io_playground::life::Job::Priestess);
+                offered.insert(r.temple.unwrap());
+                opted_in.insert(r.actor);
+            }
+            if r.vendor && tick < work_end - 1 {
                 assert!(
                     !r.walking && !r.in_combat && diag.goal.is_none(),
                     "{}",
@@ -1504,7 +1654,7 @@ fn village_life_uses_real_walkers_jobs_and_reciprocal_conversations() {
                 stalls.insert(block(pos));
             } else if r.idle {
                 assert!(diag.goal.is_none() && diag.route.is_empty());
-                if tick > 60 * 20 {
+                if tick > hz * 20 {
                     idled.insert(r.actor);
                 }
             } else if block(pos) != block(start[&r.actor]) {
@@ -1534,27 +1684,61 @@ fn village_life_uses_real_walkers_jobs_and_reciprocal_conversations() {
                 }
             }
         }
-        if tick<200*60-1 { assert_eq!(stalls.len(), 5); }
-        if tick % 600 == 599 {
+        if tick < work_end - 1 {
+            assert_eq!(stalls.len(), 5);
+        }
+        if (tick + 1) % (10 * hz) == 0 {
             eprintln!(
                 "{}s {:?} jobs {} pairs {} strolls {} busy {} gathered {} {:?} {}",
-                (tick + 1) / 60,
+                (tick + 1) / hz,
                 sim.counts(),
                 workers.len(),
                 pairs.len(),
                 strolled.len(),
                 residents.iter().filter(|r| r.working).count(),
-                residents.iter().filter(|r| r.listening || r.activity=="Waiting for the sermon").count(),sim.phase(),gestures
+                residents
+                    .iter()
+                    .filter(|r| r.attending && !r.walking)
+                    .count(),
+                sim.phase(),
+                gestures
             );
         }
     }
     let counts = game.traversal().unwrap().village_life().unwrap().counts();
+    let names: BTreeSet<_> = life.residents.iter().map(|p| p.name.clone()).collect();
+    eprintln!("{} seated, {} homes talked, {} slept", ate.len(), households.len(), slept.len());
+    assert_eq!(ate, names);
+    assert_eq!(households.len(), 10);
+    assert_eq!(slept, names);
     assert!(workers.len() >= 10 && strolled.len() >= 4 && pairs.len() >= 5);
     assert!(replied && faced);
-    assert!(bonds && gestures>0 && work_peak>=35);
-    assert_eq!(game.traversal().unwrap().village_life().unwrap().day(),2);
-    assert_eq!(lines.len(),life.schedule.as_ref().unwrap().sermon.len());
-    assert_eq!(congregation,49);
+    assert!(witnessed && relayed && answered);
+
+    assert_eq!(game.traversal().unwrap().village_life().unwrap().day(), 2);
+    let temples = &life.schedule.as_ref().unwrap().temples;
+    assert_eq!(temples.len(), 2);
+    for (k, t) in temples.iter().enumerate() {
+        assert!(t.sermon.iter().all(|line| lines.contains(&(k, line.clone()))));
+    }
+    eprintln!(
+        "{} chose the sermon, {} listened, {} peak, {} worked during sermon",
+        opted_in.len(),
+        listened.len(),
+        congregation,
+        stayed_at_work.len()
+    );
+    assert!(
+        bonds && gestures > 0 && work_peak >= 35,
+        "peak workers {work_peak}, bonds {bonds}, gestures {gestures}"
+    );
+    assert!((1..48).contains(&opted_in.len()));
+    assert!(congregation > 0 && changed_by_chat);
+    assert_eq!(offered.len(), 2);
+    assert_eq!(credited, offered);
+    assert_eq!(seated, BTreeSet::from(["village_sit", "village_sit_2"]));
+    assert_eq!(listened, opted_in, "a willing resident missed the service");
+    assert!(!stayed_at_work.is_empty());
     eprintln!(
         "{} idle residents, {} crossed blocks",
         idled.len(),
@@ -1562,6 +1746,56 @@ fn village_life_uses_real_walkers_jobs_and_reciprocal_conversations() {
     );
     assert!(idled.len() >= 2 && crossed.len() >= 2);
     assert!(counts.produced >= 10 && counts.tips > 0 && counts.visits > 0 && counts.exchanges > 0);
+}
+
+#[test]
+fn village_life_same_clock_different_devotion_changes_the_decision() {
+    use io_playground::{
+        life::{Job, Phase},
+        Input,
+    };
+    let mut library = ModelLibrary::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dungeon/village-life.json"),
+    )
+    .unwrap();
+    let def = library.config.traversal.as_mut().unwrap();
+    def.navigation.as_mut().unwrap().planning = io_traversal::PlanningMode::Inline;
+    let residents = &mut def.village_life.as_mut().unwrap().residents;
+    for r in residents.iter_mut() {
+        for practice in r.faiths.values_mut() {
+            practice.devotion = 0;
+            practice.priestess_affinity = 0;
+        }
+    }
+    let mut results = vec![];
+    for devotion in [0, 100] {
+        let def = library.config.traversal.as_mut().unwrap();
+        let profiles = &mut def.village_life.as_mut().unwrap().residents;
+        for r in profiles.iter_mut() {
+            for practice in r.faiths.values_mut() {
+                practice.devotion = devotion;
+            }
+        }
+        let mut world = demo::world(&library).unwrap();
+        let mut game = demo::game(&library, &world).unwrap();
+        for phase in [Phase::Afternoon, Phase::Gathering] {
+            game.playground_command(&mut world, Input::AdvanceVillagePhase)
+                .unwrap();
+            game.step(&mut world, &[], 1. / 60.).unwrap();
+            let sim = game.traversal().unwrap().village_life().unwrap();
+            assert_eq!(sim.phase(), phase);
+            if phase == Phase::Afternoon {
+                assert!(!sim.residents().any(|r| r.attending));
+            }
+        }
+        let sim = game.traversal().unwrap().village_life().unwrap();
+        assert!(sim
+            .residents()
+            .all(|r| !r.attending || r.job != Job::Priestess));
+        results.push(sim.residents().filter(|r| r.attending).count());
+    }
+    assert_eq!(results[0], 0);
+    assert!(results[1] > 0);
 }
 
 #[test]

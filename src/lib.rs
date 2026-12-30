@@ -48,6 +48,7 @@ pub mod scene_workbench;
 mod variant_tests;
 pub mod worker;
 mod worker_probe;
+pub mod village_run;
 pub use worker_probe::{probe_worker, WorkerProbe};
 #[cfg(feature = "snapshot-profiling")]
 pub use worker_probe::probe_worker_profiled;
@@ -288,12 +289,12 @@ pub unsafe extern "C" fn io_app_game_view(app: *const IoApp, out: *mut IoGameVie
             if let Some(village) = traversal.village_life() {
                 let view = camera.view();
                 let mut nearby = village.residents().filter_map(|r| {
-                    if village.phase().service() && r.speech.is_none() && !r.in_combat {
+                    if r.speech.is_none() {
                         return None;
                     }
                     let anchor = app.state.item_label_anchor(r.actor)?;
                     let d = anchor - view.target;
-                    let range = if r.partner.is_some() { 16. } else { 10. };
+                    let range = if r.partner.is_some() { 16. } else { 22. };
                     let (x, y) = camera.project(anchor)?;
                     if d.dot(d) > range * range || x < 0. || x > view.width || y < 0. || y > view.height {
                         return None;
@@ -311,8 +312,7 @@ pub unsafe extern "C" fn io_app_game_view(app: *const IoApp, out: *mut IoGameVie
                     caption.x = x;
                     caption.y = y;
                     caption.speaking = u32::from(r.speech.is_some());
-                    let role = if r.vendor { " (vendor)" } else if r.social && r.friendship >= 2 { " (friend)" } else { "" };
-                    let title = format!("{} / {:?}{}", r.name, r.job, role);
+                    let title = r.name;
                     for (dst, src) in caption.title[..31].iter_mut().zip(title.bytes()) { *dst = src; }
                     let text = r.speech.unwrap_or(r.activity);
                     for (dst, src) in caption.text[..47].iter_mut().zip(text.bytes()) { *dst = src; }

@@ -1,0 +1,4 @@
+interface:
+  display_name: "IO Plugin Contracts"
+  short_description: "Check plugin and rig boundaries with one job at a time"
+  default_prompt: "Use $io-plugin-contracts to check plugin boundaries and run the smallest relevant tests serially."

@@ -107,7 +107,7 @@ class ExportedMixamoTests(unittest.TestCase):
         package=json.loads((self.directory / "package.json").read_text())
         catalog=json.loads((self.directory / "catalog.json").read_text())
         names={a["name"] for a in self.gltf["animations"]}
-        self.assertEqual(len(names),28)
+        self.assertEqual(len(names),31)
         self.assertTrue({"body_block", "punching"}.issubset(names))
         self.assertEqual(names,set(package["assets"][0]["clips"]))
         self.assertEqual(names,{c["clip"] for c in catalog["clips"]})
@@ -116,6 +116,16 @@ class ExportedMixamoTests(unittest.TestCase):
             for sampler in animation["samplers"]:
                 self.assertIn(sampler.get("interpolation","LINEAR"),("LINEAR","STEP"))
             self.assertTrue(any(len(set(self.values(s["output"])))>1 for s in animation["samplers"]))
+
+    def test_seated_loops_share_the_seat_origin(self):
+        for name in ("village_sit", "village_sit_2"):
+            clip = next(a for a in self.gltf["animations"] if a["name"] == name)
+            self.assertEqual(len(clip["channels"]), 66)
+            track = next(c for c in clip["channels"] if c["target"]["path"] == "translation")
+            hips = self.values(clip["samplers"][track["sampler"]]["output"])
+            self.assertLess(math.dist(hips[0], hips[-1]), .01)
+            self.assertLess(math.hypot(*hips[0][:2]), .01)
+            self.assertTrue(-65 < hips[0][2] < -55)
 
     def test_common_area_talk_is_a_stationary_full_rig_loop(self):
         talk = next(a for a in self.gltf["animations"] if a["name"] == "village_talk")

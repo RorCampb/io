@@ -1,0 +1,28 @@
+{
+  "format": "io.asset-package",
+  "version": 1,
+  "name": "humanoid-base",
+  "coordinates": {
+    "units": "meters",
+    "up_axis": "+Y",
+    "handedness": "right",
+    "origin": "authored"
+  },
+  "requires": [
+    "opaque_materials"
+  ],
+  "assets": [
+    {
+      "name": "figure",
+      "file": "figure.glb",
+      "kind": "static",
+      "clips": []
+    }
+  ],
+  "appearances": [
+    {
+      "name": "figure",
+      "base_asset": "figure"
+    }
+  ]
+}

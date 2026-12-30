@@ -945,43 +945,8 @@ impl App {
         use io_encounter::{AbilityEffect, CombatEvent, Phase};
         let game = self.game();
         if let Some(t) = game.traversal() {
-            if let Some(village) = t.village_life() {
-                let counts = village.counts();
-                let (mut idle, mut working, mut walking, mut chatting, mut present) = (0, 0, 0, 0, 0);
-                let mut preacher = None;
-                for r in village.residents() {
-                    idle += usize::from(r.idle);
-                    working += usize::from(r.working);
-                    walking += usize::from(r.walking);
-                    chatting += usize::from(r.partner.is_some());
-                    if village.phase().service() {
-                        if r.job == io_playground::life::Job::Priestess {
-                            preacher = self.world().item(r.actor);
-                        } else if !r.walking && !r.in_combat {
-                            present += 1;
-                        }
-                    }
-                }
-                let minutes = village.minutes();
-                let mut lines = vec![
-                    format!("VILLAGE LIFE   DAY {}   {:02}:{:02}   {:?}", village.day(), minutes/60, minutes%60, village.phase()).to_uppercase(),
-                    format!("{working} AT WORK   {walking} WALKING   {chatting} TALKING   {idle} IDLE"),
-                    format!("{} GOODS MADE   {} HANDED OVER   {} TIPS", counts.produced, counts.exchanges, counts.tips),
-                    "WASD MOVE   DRAG ORBIT   T NEXT PHASE".into(),
-                ];
-                if village.phase().service() {
-                    lines.push(format!("MARKET CHAPEL   {present} GATHERED"));
-                    // A crowd can occlude the overhead caption while still in earshot.
-                    if let (Some(line), Some(priestess), Some(player)) =
-                        (village.sermon_line(), preacher, self.world().item(t.player()))
-                    {
-                        let d = player.transform.anchor - priestess.transform.anchor;
-                        if d.dot(d) <= 22. * 22. {
-                            lines.push(format!("PRIESTESS   {line}"));
-                        }
-                    }
-                }
-                return lines;
+            if t.village_life().is_some() {
+                return Vec::new();
             }
             if let Some(stats) = t.dodge_stats() {
                 let mut lines = vec![

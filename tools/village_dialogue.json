@@ -1,0 +1,102 @@
+{
+  "doubt": [
+    "I went to {faith}. I felt nothing.",
+    "I keep saying the words out of habit.",
+    "Has a prayer ever changed your mind?",
+    "I miss believing as easily as I used to.",
+    "Does {faith} leave room for doubt?",
+    "Some days I envy people who can pray.",
+    "I stayed outside when the bells rang.",
+    "My father believed. I'm less certain."
+  ],
+  "curious": [
+    "What keeps drawing you to {faith}?",
+    "Would they welcome me at {faith}?",
+    "What did I miss at {faith} yesterday?",
+    "Do you ever visit the other temple?",
+    "I heard the singing. What was it for?",
+    "Do you go for the words or the people?",
+    "Why did you choose {faith}?",
+    "Who taught you your first prayer?"
+  ],
+  "torn": [
+    "Both temples have a claim on me.",
+    "I wish the bells rang an hour apart.",
+    "My family prays at two different doors.",
+    "Can you belong in both places?",
+    "I once thought I'd never change sides.",
+    "I like {faith}, but I miss the other songs.",
+    "Do I have to choose before I go?",
+    "I keep walking between the two shrines."
+  ],
+  "invite": [
+    "Come to {faith} with me tonight.",
+    "Try {faith} once. I'll wait by the steps.",
+    "Walk with me to {faith} after work?",
+    "There's room by me at {faith}.",
+    "Stay for one verse at {faith}?",
+    "Take the path to {faith} with me.",
+    "Meet me by the doors of {faith}?",
+    "Would you give {faith} a chance?"
+  ],
+  "testify": [
+    "I'd walk through rain to hear {faith}.",
+    "{faith} gave me hope after the burial.",
+    "I owe my second chance to {faith}.",
+    "When I was sick, {faith} sent help.",
+    "I found my courage at {faith}.",
+    "At {faith} they remembered my name.",
+    "{faith} gave me a reason to forgive.",
+    "I want my children raised in {faith}."
+  ],
+  "welcome": [
+    "At {faith} we all came as strangers.",
+    "Come as you are. Try {faith} with me.",
+    "I had doubts at first, too. Try {faith}.",
+    "Listen at {faith}. Decide afterward.",
+    "I learned by listening at {faith}.",
+    "Someone saved me a place at {faith}.",
+    "I go to {faith} to listen and learn.",
+    "You can stand beside me at {faith}."
+  ],
+  "agree": [
+    "I know. I still hum the last hymn.",
+    "We should walk there together sometime.",
+    "I felt the same on my first visit.",
+    "The last blessing stayed with me.",
+    "I find myself going back, too.",
+    "You sound like my grandmother. I miss her.",
+    "I was thinking of that very thing.",
+    "I think we believe the same thing."
+  ],
+  "consider": [
+    "Maybe I'll listen from the steps.",
+    "I hadn't heard it put that way.",
+    "I'll think about it on my way home.",
+    "I might give {faith} another chance.",
+    "You make me curious about {faith}.",
+    "I could spare an evening for that.",
+    "You're the first to ask me kindly.",
+    "I didn't expect that to move me."
+  ],
+  "resist": [
+    "I'm staying with {other} for now.",
+    "I made a promise at {other}.",
+    "My reasons for choosing {other} stand.",
+    "You won't change my mind today.",
+    "I hear you. My faith is elsewhere.",
+    "I still feel at home in {other}.",
+    "Ask me another day, friend.",
+    "I owe too much to {other} to leave."
+  ],
+  "uncertain": [
+    "I have questions of my own.",
+    "Some days I don't know either.",
+    "I wish I had a better answer.",
+    "Maybe we should ask someone else.",
+    "I'm still working that out.",
+    "Let's sit here a little longer.",
+    "I'm afraid I don't know.",
+    "I know the feeling all too well."
+  ]
+}

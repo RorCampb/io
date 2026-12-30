@@ -130,13 +130,14 @@ For a textured hillside village with five neighborhoods and navigating residents
 
 See [Hillside Village](docs/hillside-village.md) for controls and scene details.
 
-For the village simulation with 50 NPCs across five blocks, six staffed stalls and an evening service, run
+For the village simulation with 50 NPCs across five blocks, six staffed stalls and two competing faiths, run
 
 ```sh
 ./build/release/io --scene assets/dungeon/village-life.json --eco
 ```
 
-Press **T** to advance the village schedule. See
+Press **T** to advance the village schedule. Run `python3 tools/village_week.py 7`
+for a headless week and open `build/village-week.html` to explore the results. See
 [Village Life](docs/village-life.md) for scene settings and animation details.
 
 For a smaller nine-home layout on the same terrain, use `--scene assets/dungeon/grid-village.json`; see [Grid Village](docs/grid-village.md).
@@ -244,31 +245,17 @@ Normal interactive sessions run simulation on a dedicated Rust thread and render
 immutable snapshots on the main thread. Interpolation follows scheduled tick
 times with a fixed allowance for publication (one quarter tick, up to 2 ms).
 The renderer finishes the previous tick when the next snapshot arrives early.
-The HUD measures snapshot age from actual completion. Late ticks do not accumulate
-unbounded catch-up work: simulation time falls behind wall time, and interpolation
-clamps at the newest state rather than extrapolating. Gameplay renders uncapped
-by default. Press **V** during gameplay to toggle display synchronization, or
-pass `--vsync` to start with it enabled. The title shows the active mode.
-Before sampling input, the engine waits for GPU work from two frames ago
-so the CPU can prepare the next frame while the previous one renders.
-Editors and animation
-previews keep VSync enabled. Benchmarks use their own `--benchmark-vsync` flag.
-The top-right HUD shows measured FPS, completed simulation
-Hz, snapshot age, and three millisecond metrics; `--no-hud` hides it:
-- `BUDGET`: configured `1000 / tick_hz` (6.944 ms at 144 Hz).
-- `FRAME`: measured average interval between completed presentations, including
-  swap waits and frame pacing. It may include repeated/interpolated world state.
-- `UPDATE`: elapsed wall time divided by the advance in consumed worker tick
-  count over the same sampling window. This measures simulation progress, not
-  solver CPU cost. A running worker with no tick progress shows `STALLED`;
-  synchronous viewers show `SYNC`, not a fictitious worker measurement.
+Late ticks have a bounded catch-up window. Interpolation stops at the newest state. Gameplay defaults to a 144 FPS cap. Use `--max-fps N` to
+override it, or `--vsync` to request display synchronization. The village
+requests 144 simulation updates per second. Other scenes retain their authored
+update rates. Eco mode lowers rendering cost and limits an unfocused window to
+15 FPS. Editors and animation previews keep VSync enabled. Benchmarks have
+their own `--benchmark-vsync` flag.
 
-Both measured intervals should be near or below the budget to sustain the
-requested presentation and simulation rates. They are roughly quarter-second
-averages, not worst-case frame/tick latency; consumed snapshots can arrive in
-batches. Values turn red when their rate is more than 1% below target.
-The budget is retained across sampling resets. Physics substeps are not shown.
-A 144 Hz target does not force 144 FPS.
+The small top-right HUD reports measured presentations (FPS) and completed
+worker updates (UPS) per second over a quarter-second window. A synchronous
+viewer shows SYNC. The rates can differ from each other and from the configured
+targets. Use `--no-hud` to hide the overlay.
 
 Configured animation events queue gameplay effects; the queue is applied after
 all selected items update. Health and positions remain in world state even when
@@ -395,11 +382,14 @@ The macOS build uses the
 | `crates/io-world` | Items, world units/subdivisions, spatial queries, retained simulation and rigid-body state | `io-types` |
 | `crates/io-assets` | Shared meshes, glTF import, versioned asset delivery contract | `io-types` |
 | `crates/io-game` | Generic plugin lifecycle, checked world access and round state machine | `io-types`, `io-world` |
-| [`crates/io-decision`](docs/decisions.md) | Shared decision graphs, independent evaluation state and proposal arbitration | None |
+| [`crates/io-nodes`](docs/decisions.md#attach-a-graph) | Shared graph topology, independent evaluation state, cadence and reusable operations | None |
+| [`crates/io-decision`](docs/decisions.md#choose-an-action) | Proposal ranking, arbitration and control commitments | None at runtime |
 | [`crates/io-planning`](docs/planning.md) | Incremental A* over caller-defined states, actions and goals | None |
 | `crates/io-traversal` | Route planning adapter, Item bindings, RouteCoordinator and executor contracts | `io-planning`, `io-game`, `io-types`, `io-world` |
 | `plugins/io-locomotion` | Optional upright-body movement implementation: shared motor, animation driver, surface and athletics adapters | `io-traversal`, `io-game`, `io-types`, `io-world` |
-| `crates/io-playground` | Example game composition: player input, NPC objectives, perception and selected locomotion plugin | Framework crates plus `io-locomotion` |
+| `plugins/io-memory` | Personal observations, provenance and recall | `io-nodes`, `io-decision` |
+| `plugins/io-conversation` | Conversation transitions and turn selection | `io-nodes`, `io-decision` |
+| `crates/io-playground` | Example game composition including combat and village behavior | Framework crates plus `io-locomotion`, `io-lighting`, `io-memory` and `io-conversation` |
 | `crates/io-encounter` | Example plugin: combat, NPCs, projectiles and opportunity attacks | `io-game`, `io-types`, `io-world` |
 | `crates/io-village` | Exploration plugin: households, dialogue, schedules, companions and local encounters | `io-game`, `io-encounter`, `io-types`, `io-world` |
 | `io` (root) | App coordination, cameras, visible frame packets, plugin registration/input/HUD, C ABI | Framework crates plus chosen example plugin |

@@ -1,7 +1,8 @@
 //! Squad policies. A local action owns movement until its executor releases it.
 //! Tactical positioning runs at a lower rate than perception and defence.
 use super::BattlePhase;
-use io_decision::{arbitrate, Builder, Cadence::*, Control, Instance, NodeId, Proposal};
+use io_decision::{arbitrate, Control, Proposal};
+use io_nodes::{operations::Logic, Builder, Cadence::*, Instance, NodeId};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -43,7 +44,7 @@ enum Check {
     Direct,
     Stale,
     AtStation,
-    Engage,
+    Gate(Logic),
 }
 
 #[derive(Clone, Debug)]
@@ -61,7 +62,7 @@ impl Tactics {
         let direct = g.add(Direct, EveryTick, []);
         let stale = g.add(Stale, EveryTick, []);
         let station = g.add(AtStation, Interval(Duration::from_secs_f32(period)), []);
-        let engage = g.add(Engage, OnChange, [direct, station]);
+        let engage = g.add(Gate(Logic::All), OnChange, [direct, station]);
         Ok(Self {
             graph: g.finish(4)?.bind(),
             stale,
@@ -90,7 +91,7 @@ impl Tactics {
                 Direct => direct,
                 Stale => now - seen_at > 1.5,
                 AtStation => at_station(),
-                Engage => inputs.iter().all(|v| *v),
+                Gate(gate) => gate.evaluate(&inputs),
             });
         let refresh = self.graph.ran(self.station);
         let stale = self.graph.value(self.stale) == Some(&true);

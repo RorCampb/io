@@ -425,7 +425,6 @@ static void check_variants(void) {
 
 static void check_hud(void){
     Renderer r;assert(renderer_init(&r));
-    hud_set_tick_hz(&r.hud,144);
     assert(renderer_resize(&r,1280,800,1280,800));
     glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);glDisable(GL_BLEND);
@@ -439,18 +438,15 @@ static void check_hud(void){
     GLint program,vao,buffer;glGetIntegerv(GL_CURRENT_PROGRAM,&program);
     glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&buffer);
     assert(program==0 && vao==0 && buffer==0);
-    unsigned char pixel[4];glReadPixels(1260,780,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
-    assert(pixel[0]<70 && pixel[1]<70 && pixel[2]<70);
-    glReadPixels(1045,776,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
-    assert(pixel[0]>200 && pixel[1]>150 && pixel[2]<110);
-    // The fourth row's B glyph must be drawn, not clipped by the old panel size.
-    glReadPixels(1045,705,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
-    assert(pixel[0]>200 && pixel[1]>200 && pixel[2]>200);
-    // The measured frame and update rows are below the original four-row panel.
-    glReadPixels(1045,681,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
-    assert(pixel[0]>200 && pixel[1]<150 && pixel[2]<150);
-    glReadPixels(1045,657,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
-    assert(pixel[0]>200 && pixel[1]<150 && pixel[2]<150);
+    // A small amount of ink in the top right, transparent between the glyphs.
+    unsigned char pixel[4],strip[200*32*4];
+    glReadPixels(1080,768,200,32,GL_RGBA,GL_UNSIGNED_BYTE,strip);
+    int ink=0;
+    for(size_t i=0;i<sizeof(strip);i+=4)if(strip[i]<215)ink++;
+    assert(ink>20 && ink<1200);
+    glReadPixels(1100,700,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+    assert(pixel[0]==255 && pixel[1]==255 && pixel[2]==255);
+    assert(!hud_contains_point(&r.hud,1210,20));
     assert(renderer_draw_hud(&r) && r.hud.last_upload_bytes==0);
     assert(renderer_resize(&r,640,400,1280,800));
     assert(renderer_draw_hud(&r) && r.hud.last_upload_bytes>0);

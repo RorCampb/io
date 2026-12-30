@@ -5,6 +5,7 @@ pub mod channel;
 mod plugin;
 mod round;
 pub mod stage;
+pub mod timeline;
 pub use plugin::*;
 pub use round::*;
 

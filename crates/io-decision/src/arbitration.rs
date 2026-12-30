@@ -1,13 +1,7 @@
 //! Resolve one exclusive resource at a time. The caller owns commitments and
 //! resubmits eligible proposals. A withdrawn proposal can never win.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Proposal<K, A> {
-    pub source: K,
-    pub priority: u16,
-    pub utility: i32,
-    pub action: A,
-}
+use crate::Proposal;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control<K> {

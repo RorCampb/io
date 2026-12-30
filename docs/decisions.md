@@ -1,6 +1,14 @@
-# Decision graphs and arbitration
+# Node graphs and decision arbitration
 
-[`io-decision`](../crates/io-decision/src/lib.rs) has no dependencies outside the standard library. The plugin supplies operations, values, time, priorities and actions. A decision can go directly to an executor or become an objective for [planning](planning.md).
+[`io-nodes`](../crates/io-nodes/src/lib.rs) runs dependency graphs.
+[`io-decision`](../crates/io-decision/src/lib.rs) selects actions from proposals.
+Each crate works independently with only the standard library at runtime.
+Plugins supply the data, operations, time, priorities and actions. A selected
+action can go directly to an executor or become an objective for [planning](planning.md).
+
+When migrating an existing plugin, import `Builder`, `Graph`, `NodeId`,
+`Cadence`, `Instance` and `Inputs` from `io_nodes`. Keep `Proposal`, `Control`
+and `arbitrate` in `io_decision`. The two crates use separate Cargo dependencies.
 
 ## Attach a graph
 
@@ -17,6 +25,29 @@
 
 `invalidate(id)` schedules an external input read. If the value stays equal, its dependents can stay cached. `value` reads a retained output and `ran` distinguishes a fresh sample. `reset` clears an instance. Evaluation scans nodes in order without allocating a new graph or starting a thread.
 
+## Reuse operations
+
+The [operation library](../crates/io-nodes/src/operations/mod.rs) works with
+the same declared inputs as custom operations. One graph uses a single value
+type. Its operation enum can combine host-specific sources with shared gates,
+as in [melee](../crates/io-playground/src/combat/decisions.rs) and
+[squad tactics](../crates/io-playground/src/battle/decisions.rs).
+
+| Operation | Behavior |
+| --- | --- |
+| `Logic::All.evaluate(&inputs)` | All booleans must be true. An empty set passes. |
+| `Logic::Any.evaluate(&inputs)` | At least one boolean must be true. An empty set fails. |
+| `weighted_sum(&inputs, weights)` | Multiply and sum in dependency order. Returns `None` if the counts differ. |
+| `saturating_subtract(&inputs)` | Subtract each later `i32` from the first, saturating at each step. Returns `None` for empty inputs. |
+| `compare(&inputs)` | Returns the ordering of two values, or `None` for unordered values or a different number of inputs. |
+
+For instance, village attendance uses weights `[1, 1, -1]` for motivation,
+relationships and cost. Recall subtracts age, distance and repetition costs
+from relevance. The plugins own those meanings and weights.
+[Graph tests](../crates/io-nodes/tests/contracts.rs) cover binding and
+cadence. [Operation tests](../crates/io-nodes/tests/operations.rs) show how to
+compose the shared operations with local inputs.
+
 ## Choose an action
 
 Arbitrate once per exclusive resource. Give each participating source a unique, stable key in that arbitration, including when combining multiple graphs. Submit only currently eligible proposals. A committed source keeps control while it participates. Otherwise higher priority wins, followed by higher utility, the current source and finally the smallest key. With no offers the result is empty.
@@ -31,6 +62,6 @@ The owner maintains any suspended goal and supplies current or committed status 
 Run the guard scene with `./build/release/io --scene assets/dungeon/battle-combat.json`. The separate `assets/dungeon/dodge.json` exercise supplies timed ground threats.
 
 ```sh
-cargo test --offline -j1 -p io-decision -p io-playground
+cargo test --offline -j1 -p io-nodes -p io-decision -p io-memory -p io-conversation -p io-playground
 cargo test --offline --release -j1 -p io --lib -- combat_tests:: traversal_tests:: --test-threads=1
 ```

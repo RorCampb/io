@@ -51,6 +51,7 @@ pub use surface::{surface_candidates, SurfaceHit, SurfaceQuery, SurfaceQueryErro
 #[cfg(test)]
 mod surface_tests;
 mod visibility;
+pub mod presence;
 pub use visibility::{line_of_sight, sight_sample_clear, sight_segment_clear};
 mod shape_cast;
 pub use shape_cast::{cast_sphere, cast_sphere_hit, SphereCastHit};

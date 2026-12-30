@@ -1,6 +1,6 @@
 [workspace]
-members = ["crates/io-types", "crates/io-world", "crates/io-assets", "crates/io-game", "crates/io-encounter", "crates/io-village", "crates/io-decision", "crates/io-planning", "crates/io-traversal", "crates/io-scene", "crates/io-editor", "plugins/io-locomotion", "plugins/io-lighting", "crates/io-perception", "crates/io-playground", "crates/io-profiler"]
-default-members = [".", "crates/io-types", "crates/io-world", "crates/io-assets", "crates/io-game", "crates/io-encounter", "crates/io-village", "crates/io-decision", "crates/io-planning", "crates/io-traversal", "crates/io-scene", "crates/io-editor", "plugins/io-locomotion", "plugins/io-lighting", "crates/io-perception", "crates/io-playground"]
+members = ["crates/io-types", "crates/io-world", "crates/io-assets", "crates/io-game", "crates/io-encounter", "crates/io-village", "crates/io-nodes", "crates/io-decision", "crates/io-planning", "crates/io-traversal", "crates/io-scene", "crates/io-editor", "plugins/io-locomotion", "plugins/io-lighting", "plugins/io-memory", "plugins/io-conversation", "crates/io-perception", "crates/io-playground", "crates/io-profiler"]
+default-members = [".", "crates/io-types", "crates/io-world", "crates/io-assets", "crates/io-game", "crates/io-encounter", "crates/io-village", "crates/io-nodes", "crates/io-decision", "crates/io-planning", "crates/io-traversal", "crates/io-scene", "crates/io-editor", "plugins/io-locomotion", "plugins/io-lighting", "plugins/io-memory", "plugins/io-conversation", "crates/io-perception", "crates/io-playground"]
 resolver = "2"
 
 [package]

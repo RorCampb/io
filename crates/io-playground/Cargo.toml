@@ -4,7 +4,10 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+io-conversation = { path = "../../plugins/io-conversation" }
+io-memory = { path = "../../plugins/io-memory" }
 io-decision = { path = "../io-decision" }
+io-nodes = { path = "../io-nodes" }
 io-types = { path = "../io-types" }
 io-assets = { path = "../io-assets" }
 io-world = { path = "../io-world" }
